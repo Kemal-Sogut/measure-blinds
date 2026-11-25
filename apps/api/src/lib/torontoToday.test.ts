@@ -20,12 +20,16 @@ import { fileURLToPath } from 'node:url';
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 /**
- * Modules allowed to use the UTC-date idiom, as `/`-separated paths
- * relative to `src`. `lib/paymentDuplicate.ts` uses the UTC calendar only
- * as fixed day arithmetic on ISO dates it is given (counting days between
- * them); it never reads the clock, so it cannot produce a wrong "today".
+ * Modules allowed to contain the UTC-date idiom, as `/`-separated paths
+ * relative to `src`, each mapped to the EXACT number of matches it may
+ * hold. `lib/paymentDuplicate.ts` uses the UTC calendar only as fixed day
+ * arithmetic on ISO dates it is given (its `dayNumber` and `dateOf`
+ * helpers); it never reads the clock, so it cannot produce a wrong
+ * "today". The count is pinned rather than the file exempted, so a third
+ * match (a new UTC "today") fails the guard; a lower count means the
+ * entry is stale and must be removed or reduced.
  */
-const ALLOWED = new Set(['lib/paymentDuplicate.ts']);
+const ALLOWED = new Map<string, number>([['lib/paymentDuplicate.ts', 2]]);
 
 /** Every non-test `.ts` file under `dir`, recursively. */
 function productionSources(dir: string): string[] {
@@ -37,14 +41,17 @@ function productionSources(dir: string): string[] {
 }
 
 /** `…toISOString().slice(0, 10)` and `…toISOString().split('T')[0]`. */
-const UTC_DATE_IDIOM = /toISOString\(\)\s*\.\s*(?:slice\(\s*0\s*,\s*10\s*\)|split\(\s*['"]T['"]\s*\))/;
+const UTC_DATE_IDIOM = /toISOString\(\)\s*\.\s*(?:slice\(\s*0\s*,\s*10\s*\)|split\(\s*['"]T['"]\s*\))/g;
 
 describe('the Worker’s notion of "today"', () => {
   it('is never taken from the UTC clock', () => {
     const offenders = productionSources(SRC)
-      .filter((file) => UTC_DATE_IDIOM.test(readFileSync(file, 'utf8')))
-      .map((file) => relative(SRC, file).split(sep).join('/'))
-      .filter((path) => !ALLOWED.has(path));
+      .map((file) => ({
+        path: relative(SRC, file).split(sep).join('/'),
+        count: (readFileSync(file, 'utf8').match(UTC_DATE_IDIOM) ?? []).length,
+      }))
+      .filter(({ path, count }) => count !== (ALLOWED.get(path) ?? 0))
+      .map(({ path, count }) => `${path}: ${count} match(es), allowed ${ALLOWED.get(path) ?? 0}`);
     expect(offenders).toEqual([]);
   });
 });

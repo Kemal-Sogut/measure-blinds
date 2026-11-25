@@ -350,6 +350,10 @@ describe('GET /public/estimate/:token', () => {
       const res = await req(`/estimate/${TOKEN}`);
       const body = (await res.json()) as { data: { status: string } };
       expect(body.data.status).toBe('sent');
+      // The real harm was the persisted flip: no write may have set the
+      // order to expired, and the stored row must still read 'sent'.
+      expect(db.lastUpdate?.status).not.toBe('expired');
+      expect(db.order?.status).toBe('sent');
     } finally {
       vi.useRealTimers();
     }
