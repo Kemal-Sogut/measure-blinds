@@ -31,6 +31,7 @@ import { createSupabaseAdmin } from './lib/supabase';
 import { runDailyEmailJobs } from './lib/reminders';
 import { runInboxSync } from './lib/inbox/run';
 import { INBOX_SYNC_CRON, isInboxSyncDue } from './lib/inbox/schedule';
+import { torontoDateISO } from './lib/timeText';
 
 /** Environment bindings provided by Cloudflare Workers runtime. */
 export interface Env {
@@ -178,8 +179,9 @@ export default {
    * Scheduled handler for Cloudflare Cron Triggers. Two daily runs:
    *
    *   0 6 * * *  — expires every 'sent' order whose estimate validity
-   *                date has passed (the defensive per-read check in the
-   *                order routes covers the window between runs).
+   *                date (Toronto calendar) has passed (the defensive
+   *                per-read check in the order routes covers the window
+   *                between runs).
    *   0 14 * * * — customer emails at 10 AM Toronto (EDT; 9 AM in
    *                winter): day-before appointment + installation
    *                reminders and review requests 2 days after install.
@@ -207,7 +209,7 @@ export default {
           return;
         }
         const sb = createSupabaseAdmin(env);
-        const today = new Date().toISOString().slice(0, 10);
+        const today = torontoDateISO();
         const { data, error } = await sb
           .from('orders')
           .update({ status: 'expired' })

@@ -30,7 +30,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { brandFromSettings, sendEmail } from './email';
 import { greetingName } from './customerName';
 import { fetchLogo, toBase64 } from './pdf';
-import { formatDateLong } from './timeText';
+import { formatDateLong, torontoDateISO } from './timeText';
 import { buildWarrantyCoverage } from './warranty';
 import { buildWarrantyEmailHtml } from './warrantyEmail';
 import { buildWarrantyPdf } from './warrantyPdf';
@@ -97,7 +97,7 @@ function paidInFullDate(payments: Array<{ paid_on?: string | null }> | null | un
     .map((p) => p.paid_on)
     .filter((d): d is string => typeof d === 'string' && d.length === 10)
     .sort();
-  return dates[dates.length - 1] ?? new Date().toISOString().slice(0, 10);
+  return dates[dates.length - 1] ?? torontoDateISO();
 }
 
 /**
@@ -174,7 +174,7 @@ export async function issueWarrantyIfPaid(
       (order.line_items ?? []).filter((li: Record<string, unknown>) => !li.hidden),
       startsOn
     );
-    const issuedOn = new Date().toISOString().slice(0, 10);
+    const issuedOn = torontoDateISO();
     const pdf = await buildWarrantyPdf({
       order: { order_number: order.order_number, order_date: order.order_date },
       coverage,

@@ -28,6 +28,7 @@ import { createSupabaseAdmin } from '../lib/supabase';
 import { ensureCustomerToken } from '../lib/customerLink';
 import { runEstimateSend } from '../lib/estimateSend';
 import { attachIncompleteCounts } from '../lib/orderCompleteness';
+import { torontoDateISO } from '../lib/timeText';
 import type { AuthVariables } from '../middleware/auth';
 import type { Env } from '../index';
 
@@ -234,7 +235,7 @@ app.get('/:id/sendable-estimates', async (c) => {
   if (customerError) return c.json({ error: customerError.message }, 500);
   if (!customer) return c.json({ error: 'Customer not found' }, 404);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = torontoDateISO();
   const { data, error } = await sb
     .from('orders')
     .select('id, order_number, title, status, order_date, expiry_date, total, line_items(id)')
