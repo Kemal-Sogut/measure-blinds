@@ -1,5 +1,27 @@
 # Bug Fixes History
 
+## 2026-11-30 — "Today" is the Toronto calendar date everywhere in the API
+Worker `apps/api/src/index.ts` (daily expiry cron), `lib/estimateSend.ts`, `lib/warrantyIssue.ts`,
+`routes/customers.ts`, `routes/orders.ts`, `routes/public.ts`, `routes/publicCustomer.ts`; tests
+`lib/timeText.test.ts` and `lib/torontoToday.test.ts` (new). PR #83; **API deployed 2026-11-30** (Worker `67e66728`,
+18:05 UTC). No web change, no migration.
+- **Cause:** fifteen call sites derived "today" with `new Date().toISOString().slice(0, 10)`, which is the UTC date.
+  From about 7 PM (winter) or 8 PM (summer) Toronto time, UTC is already on the next day. New orders and payments
+  got the next day's date by default, and an estimate could show as expired on the evening of its last valid day.
+- **Fix:** every one of them now calls `torontoDateISO()` (`lib/timeText.ts`). That covers default `order_date` and
+  `paid_on`, estimate expiry (the per-read check and the daily cron), the customer-link visibility check, sendable
+  estimates, and warranty start and issue dates. Hand-entered payments are now dated on the same calendar as
+  e-Transfer payments, which the webhook already dated in Toronto time.
+- **Guard:** `lib/torontoToday.test.ts` reads the API source and fails the build if the UTC "today" pattern returns.
+  The only exemption is `lib/paymentDuplicate.ts`. It uses the pattern twice to count days between given dates and
+  never reads the clock, and the test pins that count at exactly 2. The order and customer route tests now build
+  their dates the same way, so the suite passes at any hour and under `TZ=UTC`.
+- **Not changed:** estimates that the old code marked expired a day early stay expired. Editing the expiry date
+  revives them as before.
+- **Known limit:** `torontoDateISO(n)` with a non-zero offset adds whole 24-hour days. Within about an hour of local
+  midnight on a daylight-saving weekend, it can land one day off. No production caller with an offset runs near
+  midnight; the reminder job runs at 14:00 UTC.
+
 ## 2026-11-25 — The same money arriving by hand and by e-Transfer is no longer recorded twice automatically
 Worker `apps/api/src/lib/paymentDuplicate.ts` (new), `lib/etransferClaim.ts`, `routes/webhook.ts`,
 `routes/orders.ts`; web `pages/orders/paymentDuplicate.ts` (new), `OrderDetail.tsx` (payment sheet),
