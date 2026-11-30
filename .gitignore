@@ -12,3 +12,6 @@ design/
 docs/
 .superpowers/
 graphify-out/
+
+# Google Drive sync temp copies (Drive writes these beside synced files)
+.tmp.driveupload/
