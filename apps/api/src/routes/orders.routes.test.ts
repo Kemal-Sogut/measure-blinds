@@ -4277,3 +4277,35 @@ describe('GET /preview/:token — staff preview of the customer page', () => {
     expect(db.calls).not.toContain('orders.select');
   });
 });
+
+describe('PUT /:id — customer change retires the public link', () => {
+  const json = { 'Content-Type': 'application/json' };
+  const OLD_TOKEN = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+  const OTHER_CUSTOMER = '12121212-1212-4121-8121-121212121212';
+  const base = { id: 'c1', status: 'draft', expiry_date: '2026-07-17', line_items: [], public_token: OLD_TOKEN };
+
+  it('mints a new token when the order moves to another customer', async () => {
+    db.responses['orders.select'] = [{ ...base, customer_id: OTHER_CUSTOMER }];
+    const res = await ordersApp.request('/c1', { method: 'PUT', body: JSON.stringify(payload()), headers: json }, ENV);
+    expect(res.status).toBe(200);
+    const fields = db.rpcCalls.at(-1)?.args.p_fields as Record<string, unknown>;
+    expect(fields.public_token).toMatch(/^[0-9a-f-]{36}$/);
+    expect(fields.public_token).not.toBe(OLD_TOKEN);
+    const logged = (db.insertPayloads.order_logs ?? []) as Array<{ message: string }>;
+    expect(logged.some((l) => l.message.includes('previous customer link was retired'))).toBe(true);
+  });
+
+  it('keeps the token when the customer is unchanged', async () => {
+    db.responses['orders.select'] = [{ ...base, customer_id: payload().customer_id }];
+    await ordersApp.request('/c1', { method: 'PUT', body: JSON.stringify(payload()), headers: json }, ENV);
+    const fields = db.rpcCalls.at(-1)?.args.p_fields as Record<string, unknown>;
+    expect(fields).not.toHaveProperty('public_token');
+  });
+
+  it('mints nothing for an order that never had a link', async () => {
+    db.responses['orders.select'] = [{ ...base, public_token: null, customer_id: OTHER_CUSTOMER }];
+    await ordersApp.request('/c1', { method: 'PUT', body: JSON.stringify(payload()), headers: json }, ENV);
+    const fields = db.rpcCalls.at(-1)?.args.p_fields as Record<string, unknown>;
+    expect(fields).not.toHaveProperty('public_token');
+  });
+});

@@ -1478,7 +1478,7 @@ app.put('/:id', async (c) => {
     // `line_items(*)` rather than a column list: a confirmed order's
     // price locks are re-applied from these rows, and that needs the
     // catalog snapshot columns as well as the two lock columns.
-    .select('id, status, expiry_date, line_items(*)')
+    .select('id, status, expiry_date, customer_id, public_token, line_items(*)')
     .eq('id', id)
     .maybeSingle();
   if (!existing) return c.json({ error: 'Order not found' }, 404);
@@ -1580,8 +1580,17 @@ app.put('/:id', async (c) => {
   // that expired it in `applyDefensiveExpiry`; a still-past date leaves
   // the order expired (and its prices frozen), and no non-expired status
   // is ever rewritten here.
+  //
+  // The public token is a capability for ONE customer's view of this
+  // order. If the order is re-assigned, the link the previous customer
+  // holds would start showing the new customer's name, address and
+  // quote, so it is replaced. The new customer gets the new link with
+  // the next send.
+  const customerChanged = existing.customer_id !== input.customer_id;
+  const retireLink = customerChanged && Boolean(existing.public_token);
   const fields = {
     customer_id: input.customer_id,
+    ...(retireLink ? { public_token: crypto.randomUUID() } : {}),
     ...titlePatch(input.title),
     order_date,
     expiry_date,
@@ -1618,6 +1627,9 @@ app.put('/:id', async (c) => {
   }
 
   await logOrderEvent(sb, id, `Order edited (was ${existing.status}).`);
+  if (retireLink) {
+    await logOrderEvent(sb, id, 'Customer changed — the previous customer link was retired.');
+  }
   if (restore?.ok) await logOrderEvent(sb, id, restoreLogLine(restore.rev_no));
   if (reviveToDraft) {
     await logOrderEvent(sb, id, 'Expiry extended to today or later — estimate revived to draft.');
