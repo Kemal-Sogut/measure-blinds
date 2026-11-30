@@ -4183,3 +4183,35 @@ describe('POST /:id/payments — possible duplicate of an e-Transfer payment', (
     expect(db.calls).toContain('payments.insert');
   });
 });
+
+describe('request body limits (Worker entry)', () => {
+  it('rejects an oversized public body with 413', async () => {
+    const worker = (await import('../index')).default;
+    const res = await worker.fetch(
+      new Request('http://localhost/intake/lead', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '10.9.9.9' },
+        body: JSON.stringify({ message: 'x'.repeat(40 * 1024) }),
+      }),
+      ENV as never,
+      { waitUntil: () => {}, passThroughOnException: () => {} } as never
+    );
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ error: 'Request too large' });
+  });
+
+  it('lets a normal-sized public body through to the route', async () => {
+    const worker = (await import('../index')).default;
+    const res = await worker.fetch(
+      new Request('http://localhost/intake/lead', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '10.9.9.10' },
+        body: JSON.stringify({ first_name: 'x' }),
+      }),
+      ENV as never,
+      { waitUntil: () => {}, passThroughOnException: () => {} } as never
+    );
+    // The route's own validation answers, not the limiter.
+    expect(res.status).toBe(400);
+  });
+});

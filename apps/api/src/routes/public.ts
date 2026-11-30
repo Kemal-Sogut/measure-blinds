@@ -92,8 +92,12 @@ const TOKEN_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
  */
 export const PUBLIC_RATE_LIMIT = 20;
 
-/** Rate limit everything under /public (`PUBLIC_RATE_LIMIT` requests/min/IP). */
-app.use('*', rateLimit(PUBLIC_RATE_LIMIT, 60_000));
+/**
+ * Rate limit everything under /public (`PUBLIC_RATE_LIMIT` requests/min/IP).
+ * Enforced by the `PUBLIC_LIMITER` binding in production (`wrangler.toml`
+ * must carry the same number) and by an in-memory counter locally.
+ */
+app.use('*', rateLimit(PUBLIC_RATE_LIMIT, 60_000, 'PUBLIC_LIMITER'));
 
 /** Served when maintenance mode is on and no message is configured. */
 const MAINTENANCE_FALLBACK =
