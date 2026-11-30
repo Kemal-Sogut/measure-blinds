@@ -80,7 +80,7 @@ export function buildLeadNoticeHtml(i: LeadNoticeInputs): string {
   const customerNote =
     i.match === 'created'
       ? 'A new customer was created from this request.'
-      : 'This email already belonged to a customer. The request was added to that customer, and any blank details were filled in.';
+      : 'This email already belonged to a customer. The request was linked to that customer, whose saved details were NOT changed — compare them with the request above.';
   const row = (label: string, value: string) =>
     `<tr><td style="padding:4px 12px 4px 0;color:#868e96;vertical-align:top;white-space:nowrap">${label}</td><td style="padding:4px 0">${value}</td></tr>`;
   const message = lead.message

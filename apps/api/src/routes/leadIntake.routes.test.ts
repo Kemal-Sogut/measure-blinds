@@ -151,7 +151,7 @@ describe('POST /intake/lead', () => {
     expect(db.ops.some((o) => o.table === 'leads' && o.calls.some(([n]) => n === 'update'))).toBe(true);
   });
 
-  it('matches an existing customer by email and fills only blank fields', async () => {
+  it('matches an existing customer by email and writes nothing to them', async () => {
     db.existing = [{ id: 'old-cust', first_name: 'Janet', last_name: 'Doe', phone: '', shipping_address_line1: '9 Oak' }];
     const res = await post(FORM_PAYLOAD);
     expect(res.status).toBe(201);
@@ -162,8 +162,9 @@ describe('POST /intake/lead', () => {
     expect(lookup.calls).toContainEqual(['is', ['deleted_at', null]]);
 
     expect(inserted('customers')).toBeUndefined();
-    const update = db.ops.find((o) => o.table === 'customers' && o.calls.some(([n]) => n === 'update'))!;
-    expect(update.calls.find(([n]) => n === 'update')![1][0]).toEqual({ phone: '(613) 555-0123' });
+    // The matched customer has a blank phone, yet nothing is copied onto it:
+    // an anonymous form submission never edits an existing record.
+    expect(db.ops.some((o) => o.table === 'customers' && o.calls.some(([n]) => n === 'update'))).toBe(false);
     expect(inserted('leads')).toMatchObject({ customer_id: 'old-cust', customer_match: 'matched' });
   });
 

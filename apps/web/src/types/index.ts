@@ -788,8 +788,8 @@ export type LeadStatus = 'new' | 'handled';
  * One row of `GET /api/leads`: exactly what the visitor typed into the
  * website "Free Estimate" form (`apps/web/public/embed/lead-form.js`), plus
  * the customer the Worker linked it to. The submitted details are NOT live:
- * a matched customer keeps its own saved details, and only its blank fields
- * were filled from the lead.
+ * a matched customer keeps its own saved details untouched (the Worker
+ * never writes a lead onto an existing customer).
  */
 export interface Lead {
   id: string;

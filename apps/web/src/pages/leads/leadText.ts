@@ -82,7 +82,7 @@ export function customerNote(lead: Pick<Lead, 'customer' | 'customer_match'>): s
   if (lead.customer.deleted_at) return 'The linked customer has been deleted.';
   return lead.customer_match === 'created'
     ? 'New customer, created from this request.'
-    : 'Existing customer. The email matched, and only blank details were filled in.';
+    : 'Existing customer, matched by email. Their saved details were not changed — compare them with this request.';
 }
 
 /**
