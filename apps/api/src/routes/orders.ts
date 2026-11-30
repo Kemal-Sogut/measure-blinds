@@ -121,6 +121,7 @@ import { deletePaymentReleasingEtransfer } from '../lib/paymentDelete';
 import { buildWarrantyCoverage } from '../lib/warranty';
 import { buildWarrantyPdf } from '../lib/warrantyPdf';
 import { logOrderEvent } from '../lib/orderLog';
+import { PUBLIC_TOKEN_RE, buildPublicEstimatePayload, loadOrderByPublicToken } from '../lib/publicEstimate';
 import {
   sendEmail,
   brandFromSettings,
@@ -1248,6 +1249,29 @@ app.get('/grouped', async (c) => {
   return c.json({ data: groupOrdersByCustomer(rows) });
 });
 
+/**
+ * Staff preview of the customer page — the payload behind the order
+ * page's "Customer View" button (`/customer/:token?preview=1`).
+ *
+ * Serves exactly what `GET /public/estimate/:token` would (one builder,
+ * `lib/publicEstimate.ts`), for ANY status including `draft`. It exists
+ * because the public route refuses drafts: previewing before sending is
+ * the point of the button, but an unsent estimate must not be readable
+ * by token alone. Lives under `/api/*`, so it needs a staff JWT.
+ * MUST stay registered before `/:id` (AI_GUIDELINES rule 8).
+ */
+app.get('/preview/:token', async (c) => {
+  const token = c.req.param('token');
+  if (!PUBLIC_TOKEN_RE.test(token)) return c.json({ error: 'Estimate not found' }, 404);
+  const sb = createSupabaseAdmin(c.env);
+  const order = await loadOrderByPublicToken(sb, token);
+  if (!order) return c.json({ error: 'Estimate not found' }, 404);
+  const status = await applyDefensiveExpiry(sb, order);
+  const built = await buildPublicEstimatePayload(sb, order, status);
+  if ('error' in built) return c.json({ error: 'Could not build the preview.' }, 500);
+  return c.json(built);
+});
+
 /** Order numbers look like `M2010-126`; anything else is refused before a query. */
 const ORDER_NUMBER_RE = /^[A-Za-z0-9-]{1,32}$/;
 
@@ -1454,7 +1478,7 @@ app.put('/:id', async (c) => {
     // `line_items(*)` rather than a column list: a confirmed order's
     // price locks are re-applied from these rows, and that needs the
     // catalog snapshot columns as well as the two lock columns.
-    .select('id, status, expiry_date, line_items(*)')
+    .select('id, status, expiry_date, customer_id, public_token, line_items(*)')
     .eq('id', id)
     .maybeSingle();
   if (!existing) return c.json({ error: 'Order not found' }, 404);
@@ -1556,8 +1580,17 @@ app.put('/:id', async (c) => {
   // that expired it in `applyDefensiveExpiry`; a still-past date leaves
   // the order expired (and its prices frozen), and no non-expired status
   // is ever rewritten here.
+  //
+  // The public token is a capability for ONE customer's view of this
+  // order. If the order is re-assigned, the link the previous customer
+  // holds would start showing the new customer's name, address and
+  // quote, so it is replaced. The new customer gets the new link with
+  // the next send.
+  const customerChanged = existing.customer_id !== input.customer_id;
+  const retireLink = customerChanged && Boolean(existing.public_token);
   const fields = {
     customer_id: input.customer_id,
+    ...(retireLink ? { public_token: crypto.randomUUID() } : {}),
     ...titlePatch(input.title),
     order_date,
     expiry_date,
@@ -1594,6 +1627,9 @@ app.put('/:id', async (c) => {
   }
 
   await logOrderEvent(sb, id, `Order edited (was ${existing.status}).`);
+  if (retireLink) {
+    await logOrderEvent(sb, id, 'Customer changed — the previous customer link was retired.');
+  }
   if (restore?.ok) await logOrderEvent(sb, id, restoreLogLine(restore.rev_no));
   if (reviveToDraft) {
     await logOrderEvent(sb, id, 'Expiry extended to today or later — estimate revived to draft.');

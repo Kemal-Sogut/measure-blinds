@@ -19,6 +19,7 @@
 
 import { Hono } from 'hono';
 import { createSupabaseAdmin } from '../lib/supabase';
+import { publicFailure } from '../lib/publicErrors';
 import { ensureOrderToken } from '../lib/customerLink';
 import { torontoDateISO } from '../lib/timeText';
 import {
@@ -58,7 +59,7 @@ app.get('/:token', async (c) => {
     .in('status', [...PORTAL_STATUSES])
     .order('order_date', { ascending: false })
     .order('created_at', { ascending: false });
-  if (error) return c.json({ error: error.message }, 500);
+  if (error) return publicFailure(c, 'customer link list', error);
 
   const today = torontoDateISO();
   const items: PortalItem[] = [];
@@ -68,7 +69,7 @@ app.get('/:token', async (c) => {
       items.push(toPortalItem(row, await ensureOrderToken(sb, row.id, row.public_token)));
     }
   } catch (e) {
-    return c.json({ error: e instanceof Error ? e.message : 'Could not load your estimates.' }, 500);
+    return publicFailure(c, 'customer link token', e);
   }
 
   const { data: company } = await sb

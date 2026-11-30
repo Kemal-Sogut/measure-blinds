@@ -1,7 +1,7 @@
 name = "blinds-nisa-api"
 main = "src/index.ts"
 compatibility_date = "2025-06-01"
-# nodejs_compat: @react-pdf/renderer needs Node Buffer/stream shims
+# nodejs_compat: node:async_hooks and Buffer shims (PDFs use pdf-lib; @react-pdf cannot run on Workers)
 compatibility_flags = ["nodejs_compat"]
 
 [triggers]
@@ -32,3 +32,24 @@ TITAN_IMAP_PORT = "993"
 # TURNSTILE_SECRET          (OPTIONAL — website lead form bot check; while unset the
 #                            form relies on honeypot + fill time + rate limit. Once
 #                            set, the embed must carry the matching data-sitekey.)
+
+# Rate limits for the unauthenticated route groups (middleware/rateLimit.ts).
+# `period` may only be 10 or 60 seconds. The numbers must match
+# PUBLIC_RATE_LIMIT (routes/public.ts) and INTAKE_RATE_LIMIT (routes/leadIntake.ts).
+# namespace_id must be unique per Cloudflare account: bindings sharing an id
+# share counters, even across Workers.
+[[ratelimits]]
+name = "PUBLIC_LIMITER"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 20
+  period = 60
+
+[[ratelimits]]
+name = "INTAKE_LIMITER"
+namespace_id = "1002"
+
+  [ratelimits.simple]
+  limit = 5
+  period = 60

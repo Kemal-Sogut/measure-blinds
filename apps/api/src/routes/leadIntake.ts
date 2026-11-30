@@ -15,7 +15,8 @@
  * customer's estimate request must never be turned away because of it.
  *
  * Abuse controls, none of which need any account set up (spec D2):
- *   - `rateLimit(INTAKE_RATE_LIMIT)` per IP (per isolate; see its header).
+ *   - `rateLimit(INTAKE_RATE_LIMIT)` per IP (the `INTAKE_LIMITER` binding;
+ *     see `middleware/rateLimit.ts`).
  *   - honeypot + minimum fill time (`looksLikeBot`). A bot gets the SAME
  *     201 a person gets, so it has nothing to tune against, and nothing
  *     is stored.
@@ -48,16 +49,17 @@ const app = new Hono<{ Bindings: Env }>();
 
 /**
  * Submissions per IP per minute. A visitor who mistypes and resubmits needs
- * two or three. Note that `rateLimit`'s counters are shared per IP across
- * every group that uses it (one module-level map), so `/public` traffic
- * from the same IP counts toward this budget too.
+ * two or three. Enforced by the `INTAKE_LIMITER` binding in production
+ * (`wrangler.toml` must carry the same number) and by an in-memory counter
+ * locally. This budget is this group's own: `/public` traffic does not
+ * count toward it.
  */
 export const INTAKE_RATE_LIMIT = 5;
 
 /** The success body, identical for people, bots and matched or new customers. */
 const OK = { ok: true } as const;
 
-app.use('*', rateLimit(INTAKE_RATE_LIMIT, 60_000));
+app.use('*', rateLimit(INTAKE_RATE_LIMIT, 60_000, 'INTAKE_LIMITER'));
 
 /** Accepts one lead from the website form. See the module header for the flow. */
 app.post('/lead', async (c) => {

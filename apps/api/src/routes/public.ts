@@ -15,7 +15,7 @@
  * are sent to customers.
  *
  * Endpoints:
- *   GET  /estimate/:token          customer-facing order/estimate view data
+ *   GET  /estimate/:token          customer-facing order/estimate view data (404 for a draft)
  *   POST /estimate/:token/view     record the customer's first page open
  *   POST /estimate/:token/confirm  one-shot confirm (rate-limited)
  *   POST /estimate/:token/cancel-request   ask to cancel the confirmation
@@ -57,19 +57,25 @@
 import { Hono } from 'hono';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createSupabaseAdmin } from '../lib/supabase';
+import { publicFailure } from '../lib/publicErrors';
 import publicCustomerRoutes from './publicCustomer';
 import { rateLimit } from '../middleware/rateLimit';
 import { displayName } from '../lib/customerName';
 import { recordNotification } from '../lib/notifications';
-import { toPublicQuoteFields } from '../lib/publicQuote';
 import { torontoDateISO } from '../lib/timeText';
 import {
   isStaleConfirm,
   resolveAcceptance,
-  resolveServedQuote,
   shownRevNo,
   STALE_CONFIRM_ERROR,
 } from '../lib/publicRevision';
+import {
+  PUBLIC_TOKEN_RE,
+  buildPublicEstimatePayload,
+  loadOrderByPublicToken,
+  publicEditRequests,
+  sumPayments,
+} from '../lib/publicEstimate';
 import {
   sendEmail,
   buildConfirmationNoticeHtml,
@@ -81,8 +87,11 @@ import type { Env } from '../index';
 
 const app = new Hono<{ Bindings: Env }>();
 
-/** UUID v4 shape — reject junk tokens before touching the DB. */
-const TOKEN_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** UUID shape check for every `:token` param (shared with the staff preview). */
+const TOKEN_RE = PUBLIC_TOKEN_RE;
+
+/** Loads an order by public token; see `loadOrderByPublicToken` in `lib/publicEstimate.ts`. */
+const loadByToken = loadOrderByPublicToken;
 
 /**
  * Requests per IP per minute across every `/public/*` route. Raised from
@@ -92,8 +101,12 @@ const TOKEN_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
  */
 export const PUBLIC_RATE_LIMIT = 20;
 
-/** Rate limit everything under /public (`PUBLIC_RATE_LIMIT` requests/min/IP). */
-app.use('*', rateLimit(PUBLIC_RATE_LIMIT, 60_000));
+/**
+ * Rate limit everything under /public (`PUBLIC_RATE_LIMIT` requests/min/IP).
+ * Enforced by the `PUBLIC_LIMITER` binding in production (`wrangler.toml`
+ * must carry the same number) and by an in-memory counter locally.
+ */
+app.use('*', rateLimit(PUBLIC_RATE_LIMIT, 60_000, 'PUBLIC_LIMITER'));
 
 /** Served when maintenance mode is on and no message is configured. */
 const MAINTENANCE_FALLBACK =
@@ -159,76 +172,6 @@ async function logOrderEvent(
   }
 }
 
-/**
- * Loads an order (+items/customer/payments) by public token, or null.
- *
- * The `payments(amount, paid_on)` embed lets the Worker compute
- * paid-to-date and the outstanding balance server-side AND render the
- * customer's own receipt history. Only those two columns are selected:
- * the row `id`, the internal `note`, and `receipt_sent_at` are staff
- * data and never reach the public payload (see the sanitizer below).
- *
- * The `order_edit_requests` embed is the customer's OWN messages read
- * back to them, so every column of it is already theirs — the row is
- * whole-cloth customer input plus the staff resolution stamp. It rides
- * on this query rather than a second round-trip because every caller
- * that needs it already loads the order.
- */
-async function loadByToken(sb: SupabaseClient, token: string) {
-  const { data } = await sb
-    .from('orders')
-    // One literal, deliberately long: supabase-js parses the select at
-    // the TYPE level, and a concatenated string widens to `string`,
-    // which collapses the whole row type to a parse error.
-    .select('*, line_items(*), customer:customers(*), payments(amount, paid_on), order_edit_requests(id, message, created_at, resolved_at)')
-    .eq('public_token', token)
-    .order('position', { referencedTable: 'line_items' })
-    .maybeSingle();
-  return data;
-}
-
-/**
- * Sums a payments embed into paid-to-date. Mirrors `sumPayments` in
- * `routes/orders.ts`; kept local because the public payload deliberately
- * shares no code path (and no shape) with the authenticated detail
- * response.
- */
-function sumPayments(payments: Array<{ amount: number | string }> | null | undefined): number {
-  return (payments ?? []).reduce((acc, p) => acc + Number(p.amount), 0);
-}
-
-/**
- * The standard up-front deposit: half the order total, rounded to the
- * cent. This is the SAME 50% rule the incoming e-Transfer matcher uses
- * to recognise a deposit payment (`lib/etransferMatch.ts`) — the two
- * must agree, otherwise the figure quoted to the customer would not be
- * auto-matched when it arrives. Computed here rather than in the browser
- * so no money figure originates client-side (AI_GUIDELINES rule 1).
- */
-function depositDue(total: number | string): number {
-  return Math.round((Number(total) / 2) * 100) / 100;
-}
-
-/** One receipt line on the customer's payment history. */
-interface PublicPayment {
-  amount: number;
-  paid_on: string;
-}
-
-/**
- * Reduces the payments embed to the receipt history the customer sees:
- * amount + date only, oldest-first so the list reads as a running
- * record. Supabase does not guarantee embed ordering, so sort here
- * rather than relying on insertion order.
- */
-function publicPayments(
-  payments: Array<{ amount: number | string; paid_on: string }> | null | undefined
-): PublicPayment[] {
-  return (payments ?? [])
-    .map((p) => ({ amount: Number(p.amount), paid_on: p.paid_on }))
-    .sort((a, b) => a.paid_on.localeCompare(b.paid_on));
-}
-
 /** Statuses in which a confirmation still exists to be cancelled. */
 const CANCELLABLE_STATUS = 'awaiting_payment';
 
@@ -256,37 +199,6 @@ const MAX_OPEN_EDIT_REQUESTS = 5;
 
 /** Longest customer message stored; anything beyond is truncated, not rejected. */
 const EDIT_REQUEST_MAX_CHARS = 1000;
-
-/** One change request as the customer's own page renders it. */
-interface PublicEditRequest {
-  id: string;
-  message: string;
-  created_at: string;
-  /** Set once staff amended the order and closed the request out. */
-  resolved_at: string | null;
-}
-
-/**
- * Normalises the `order_edit_requests` embed for the public payload.
- *
- * Sorted oldest-first so the list reads as a conversation in the order
- * it happened; Supabase does not guarantee embed ordering, so the sort
- * belongs here rather than being assumed from insertion order. Nothing
- * is stripped — every column is either the customer's own text or the
- * resolution stamp they are entitled to see.
- */
-function publicEditRequests(
-  rows: Array<Record<string, unknown>> | null | undefined
-): PublicEditRequest[] {
-  return (rows ?? [])
-    .map((r) => ({
-      id: String(r.id),
-      message: String(r.message ?? ''),
-      created_at: String(r.created_at),
-      resolved_at: (r.resolved_at as string | null) ?? null,
-    }))
-    .sort((a, b) => a.created_at.localeCompare(b.created_at));
-}
 
 /**
  * Internal notice when a customer opens or withdraws a cancellation
@@ -340,7 +252,16 @@ async function effectiveStatus(
   return order.status;
 }
 
-/** Public estimate view — everything the CustomerView page renders. */
+/**
+ * Public estimate view — everything the CustomerView page renders.
+ *
+ * 404 for an unknown token AND for a `draft`, with the same wording: a
+ * draft was never sent, and one that was returned to draft holds edits
+ * the customer has not been shown. Staff preview a draft through the
+ * authenticated `GET /api/orders/preview/:token` instead. The payload is
+ * built by `buildPublicEstimatePayload` (`lib/publicEstimate.ts`), the
+ * same builder the staff preview uses.
+ */
 app.get('/estimate/:token', async (c) => {
   const token = c.req.param('token');
   if (!TOKEN_RE.test(token)) return c.json({ error: 'Estimate not found' }, 404);
@@ -349,64 +270,15 @@ app.get('/estimate/:token', async (c) => {
   const order = await loadByToken(sb, token);
   if (!order) return c.json({ error: 'Estimate not found' }, 404);
   const status = await effectiveStatus(sb, order);
+  if (status === 'draft') return c.json({ error: 'Estimate not found' }, 404);
 
-  const { data: company } = await sb
-    .from('company_settings')
-    .select(
-      'company_name, logo_url, email, phone, address, hst_number, ' +
-      'etransfer_email, etransfer_instructions'
-    )
-    .eq('id', 1)
-    .single();
-
-  // Money is computed here, never accepted from or trusted to the
-  // client (AI_GUIDELINES rule 1). The aggregates and the amount/date
-  // of each receipt cross the wire; staff-only payment columns do not.
-  const amountPaid = sumPayments(order.payments);
-
-  // The customer-visible quote: the latest SENT revision while the estimate
-  // waits on the customer, else the live order (lib/publicRevision.ts). An
-  // unreadable history is a 500, never a silent fall back to unsent edits.
-  const resolved = await resolveServedQuote(sb, order, status);
-  if ('error' in resolved) {
+  // An unreadable revision history is a 500, never a silent fall back to
+  // unsent edits (lib/publicRevision.ts).
+  const built = await buildPublicEstimatePayload(sb, order, status);
+  if ('error' in built) {
     return c.json({ error: 'Something went wrong. Please try again.' }, 500);
   }
-  const { quote, ...revisionFields } = resolved.served;
-
-  // Sanitized payload: only what the customer page needs.
-  return c.json({
-    data: {
-      status,
-      order_number: order.order_number,
-      // Explicit pick (never a spread of a stored snapshot); hidden items are
-      // already dropped and the staff/diff-only `uid` is stripped.
-      ...toPublicQuoteFields(quote),
-      ...revisionFields,
-      amount_paid: amountPaid,
-      // Both follow the SERVED total, so the page's money adds up to the
-      // figures it is showing.
-      balance: quote.total - amountPaid,
-      // Quoted to the customer while the order sits in awaiting_payment;
-      // always served so the page never has to derive money itself.
-      deposit_due: depositDue(quote.total),
-      payments: publicPayments(order.payments),
-      confirmed_at: order.confirmed_at,
-      cancel_requested_at: order.cancel_requested_at ?? null,
-      // The customer's own change requests, read back so the page can
-      // show that a message landed and whether staff have closed it.
-      edit_requests: publicEditRequests(order.order_edit_requests),
-      customer: {
-        first_name: order.customer?.first_name ?? '',
-        last_name: order.customer?.last_name ?? '',
-        shipping_address_line1: order.customer?.shipping_address_line1 ?? '',
-        shipping_address_line2: order.customer?.shipping_address_line2 ?? '',
-        shipping_city: order.customer?.shipping_city ?? '',
-        shipping_province: order.customer?.shipping_province ?? '',
-        shipping_postal_code: order.customer?.shipping_postal_code ?? '',
-      },
-      company,
-    },
-  });
+  return c.json(built);
 });
 
 /**
@@ -488,7 +360,7 @@ app.post('/estimate/:token/confirm', async (c) => {
     .eq('status', 'sent')
     .select('id, total, order_number')
     .maybeSingle();
-  if (error) return c.json({ error: error.message }, 500);
+  if (error) return publicFailure(c, 'confirm', error);
   if (!updated) return c.json({ error: 'This estimate has already been confirmed.' }, 409);
   // What the customer accepted: the revision's total, not later unsent edits.
   const acceptedTotal = acceptance.acceptedTotal ?? Number(updated.total);
@@ -585,7 +457,7 @@ app.post('/estimate/:token/cancel-request', async (c) => {
     .is('cancel_requested_at', null)
     .select('id')
     .maybeSingle();
-  if (error) return c.json({ error: error.message }, 500);
+  if (error) return publicFailure(c, 'cancel-request', error);
   if (!updated) {
     return c.json({ error: 'We have already received your cancellation request.' }, 409);
   }
@@ -626,7 +498,7 @@ app.post('/estimate/:token/cancel-withdraw', async (c) => {
     .not('cancel_requested_at', 'is', null)
     .select('id')
     .maybeSingle();
-  if (error) return c.json({ error: error.message }, 500);
+  if (error) return publicFailure(c, 'cancel-withdraw', error);
   if (!updated) {
     return c.json({ error: 'There is no cancellation request to withdraw.' }, 409);
   }
@@ -695,7 +567,7 @@ app.post('/estimate/:token/edit-request', async (c) => {
     .select('id', { count: 'exact', head: true })
     .eq('order_id', order.id)
     .is('resolved_at', null);
-  if (countError) return c.json({ error: countError.message }, 500);
+  if (countError) return publicFailure(c, 'edit-request count', countError);
   if ((count ?? 0) >= MAX_OPEN_EDIT_REQUESTS) {
     return c.json(
       { error: 'We already have your change requests. Please contact us directly.' },
@@ -708,7 +580,7 @@ app.post('/estimate/:token/edit-request', async (c) => {
     .insert({ order_id: order.id, message })
     .select('id, message, created_at, resolved_at')
     .single();
-  if (error) return c.json({ error: error.message }, 500);
+  if (error) return publicFailure(c, 'edit-request insert', error);
 
   // The message itself is deliberately NOT interpolated into the trail:
   // staff read it in full on the order page, and the trail stays a
@@ -829,7 +701,7 @@ app.post('/appointment/:token/confirm', async (c) => {
     .update({ status: 'confirmed', confirmed_at: new Date().toISOString() })
     .eq('id', appt.id)
     .eq('status', 'proposed');
-  if (error) return c.json({ error: error.message }, 500);
+  if (error) return publicFailure(c, 'appointment confirm', error);
 
   await notifyAppointmentResponse(c, appt, true);
   return c.json({ data: { status: 'confirmed' } });
@@ -857,7 +729,7 @@ app.post('/appointment/:token/request', async (c) => {
     .from('appointments')
     .update({ status: 'change_requested', response_note: note })
     .eq('id', appt.id);
-  if (error) return c.json({ error: error.message }, 500);
+  if (error) return publicFailure(c, 'appointment request', error);
 
   await notifyAppointmentResponse(c, appt, false, note);
   return c.json({ data: { status: 'change_requested' } });

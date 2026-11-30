@@ -4183,3 +4183,129 @@ describe('POST /:id/payments — possible duplicate of an e-Transfer payment', (
     expect(db.calls).toContain('payments.insert');
   });
 });
+
+describe('request body limits (Worker entry)', () => {
+  it('rejects an oversized public body with 413', async () => {
+    const worker = (await import('../index')).default;
+    const res = await worker.fetch(
+      new Request('http://localhost/intake/lead', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '10.9.9.9' },
+        body: JSON.stringify({ message: 'x'.repeat(40 * 1024) }),
+      }),
+      ENV as never,
+      { waitUntil: () => {}, passThroughOnException: () => {} } as never
+    );
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ error: 'Request too large' });
+  });
+
+  it('lets a normal-sized public body through to the route', async () => {
+    const worker = (await import('../index')).default;
+    const res = await worker.fetch(
+      new Request('http://localhost/intake/lead', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '10.9.9.10' },
+        body: JSON.stringify({ first_name: 'x' }),
+      }),
+      ENV as never,
+      { waitUntil: () => {}, passThroughOnException: () => {} } as never
+    );
+    // The route's own validation answers, not the limiter.
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('GET /preview/:token — staff preview of the customer page', () => {
+  const TOKEN = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+  const draftRow = {
+    id: 'd1',
+    status: 'draft',
+    order_number: 'T1114-126',
+    public_token: TOKEN,
+    title: null,
+    order_date: '2026-11-14',
+    expiry_date: '2099-01-01',
+    subtotal: 100,
+    discount_amount: 0,
+    taxable_amount: 100,
+    tax_rate: 13,
+    tax_amount: 13,
+    total: 113,
+    terms_snapshot: '',
+    confirmed_at: null,
+    line_items: [],
+    payments: [],
+    order_edit_requests: [],
+    customer: { first_name: 'Ann', last_name: 'Lee' },
+  };
+
+  it('serves a draft, built like the public payload', async () => {
+    db.responses['orders.select'] = [draftRow];
+    const res = await ordersApp.request(`/preview/${TOKEN}`, { method: 'GET' }, ENV);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: Record<string, unknown> };
+    expect(body.data.status).toBe('draft');
+    expect(body.data.total).toBe(113);
+    expect(body.data.deposit_due).toBe(56.5);
+    // Same sanitisation as the public route.
+    expect(body.data).not.toHaveProperty('id');
+    expect(body.data).not.toHaveProperty('public_token');
+    expect(db.filters).toContainEqual(['orders', 'eq', ['public_token', TOKEN]]);
+  });
+
+  it('404s on a malformed token without touching the database', async () => {
+    const res = await ordersApp.request('/preview/not-a-uuid', { method: 'GET' }, ENV);
+    expect(res.status).toBe(404);
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it('is not swallowed by GET /:id', async () => {
+    db.responses['orders.select'] = [];
+    const res = await ordersApp.request(`/preview/${TOKEN}`, { method: 'GET' }, ENV);
+    expect(await res.json()).toEqual({ error: 'Estimate not found' });
+  });
+  it('requires a staff session: a token alone does not open a draft', async () => {
+    db.responses['orders.select'] = [draftRow];
+    const worker = (await import('../index')).default;
+    const res = await worker.fetch(
+      new Request(`http://localhost/api/orders/preview/${TOKEN}`),
+      ENV as never,
+      { waitUntil: () => {}, passThroughOnException: () => {} } as never
+    );
+    expect(res.status).toBe(401);
+    expect(db.calls).not.toContain('orders.select');
+  });
+});
+
+describe('PUT /:id — customer change retires the public link', () => {
+  const json = { 'Content-Type': 'application/json' };
+  const OLD_TOKEN = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+  const OTHER_CUSTOMER = '12121212-1212-4121-8121-121212121212';
+  const base = { id: 'c1', status: 'draft', expiry_date: '2026-07-17', line_items: [], public_token: OLD_TOKEN };
+
+  it('mints a new token when the order moves to another customer', async () => {
+    db.responses['orders.select'] = [{ ...base, customer_id: OTHER_CUSTOMER }];
+    const res = await ordersApp.request('/c1', { method: 'PUT', body: JSON.stringify(payload()), headers: json }, ENV);
+    expect(res.status).toBe(200);
+    const fields = db.rpcCalls.at(-1)?.args.p_fields as Record<string, unknown>;
+    expect(fields.public_token).toMatch(/^[0-9a-f-]{36}$/);
+    expect(fields.public_token).not.toBe(OLD_TOKEN);
+    const logged = (db.insertPayloads.order_logs ?? []) as Array<{ message: string }>;
+    expect(logged.some((l) => l.message.includes('previous customer link was retired'))).toBe(true);
+  });
+
+  it('keeps the token when the customer is unchanged', async () => {
+    db.responses['orders.select'] = [{ ...base, customer_id: payload().customer_id }];
+    await ordersApp.request('/c1', { method: 'PUT', body: JSON.stringify(payload()), headers: json }, ENV);
+    const fields = db.rpcCalls.at(-1)?.args.p_fields as Record<string, unknown>;
+    expect(fields).not.toHaveProperty('public_token');
+  });
+
+  it('mints nothing for an order that never had a link', async () => {
+    db.responses['orders.select'] = [{ ...base, public_token: null, customer_id: OTHER_CUSTOMER }];
+    await ordersApp.request('/c1', { method: 'PUT', body: JSON.stringify(payload()), headers: json }, ENV);
+    const fields = db.rpcCalls.at(-1)?.args.p_fields as Record<string, unknown>;
+    expect(fields).not.toHaveProperty('public_token');
+  });
+});

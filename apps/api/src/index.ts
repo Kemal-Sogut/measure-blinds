@@ -13,9 +13,12 @@
  */
 
 import { Hono } from 'hono';
+import type { Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { allowedStaffOrigin, parseOriginList } from './lib/corsOrigin';
 import { requireAuth, type AuthVariables } from './middleware/auth';
+import type { RateLimitBinding } from './middleware/rateLimit';
 import settingsRoutes from './routes/settings';
 import customersRoutes from './routes/customers';
 import ordersRoutes from './routes/orders';
@@ -68,6 +71,10 @@ export interface Env {
    * `lib/corsOrigin.ts`.
    */
   ALLOWED_ORIGINS?: string;
+  /** Rate-limit binding for `/public/*` (20 per 60 s per IP); see `middleware/rateLimit.ts`. */
+  PUBLIC_LIMITER?: RateLimitBinding;
+  /** Rate-limit binding for `/intake/*` (5 per 60 s per IP); see `middleware/rateLimit.ts`. */
+  INTAKE_LIMITER?: RateLimitBinding;
 }
 
 const app = new Hono<{ Bindings: Env; Variables: AuthVariables }>();
@@ -115,6 +122,23 @@ app.use('*', async (c, next) => {
   c.header('X-Frame-Options', 'DENY');
   c.header('Content-Security-Policy', "default-src 'self'");
 });
+
+/** The 413 answer for an oversized body, shared by the limits below. */
+const tooLarge = (c: Context) => c.json({ error: 'Request too large' }, 413);
+
+/**
+ * Request body caps, applied before any handler parses JSON.
+ *
+ * The unauthenticated groups take a few short text fields, so 32 KB is
+ * generous; without a cap, anyone could make the Worker buffer and parse
+ * megabytes per request. The staff API is capped at 4 MB: its largest
+ * legitimate body is the 2 MB logo upload, and its largest JSON is a
+ * 200-line order.
+ */
+app.use('/intake/*', bodyLimit({ maxSize: 32 * 1024, onError: tooLarge }));
+app.use('/public/*', bodyLimit({ maxSize: 32 * 1024, onError: tooLarge }));
+app.use('/webhooks/*', bodyLimit({ maxSize: 32 * 1024, onError: tooLarge }));
+app.use('/api/*', bodyLimit({ maxSize: 4 * 1024 * 1024, onError: tooLarge }));
 
 /** Health check endpoint — verifies the Worker is running. */
 app.get('/api/health', (c) => {
