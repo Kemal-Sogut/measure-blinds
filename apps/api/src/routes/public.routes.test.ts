@@ -341,6 +341,13 @@ function postJson(path: string, body: unknown) {
 }
 
 describe('GET /public/estimate/:token', () => {
+  it('answers 404 for a draft: an unsent estimate does not exist to the public', async () => {
+    db.order = { ...sentOrder(), status: 'draft' };
+    const res = await req(`/estimate/${TOKEN}`);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'Estimate not found' });
+  });
+
   it('keeps an estimate live through the evening of its last valid day in Toronto', async () => {
     // 9:30 PM on Nov 14 in Toronto; the UTC calendar already says Nov 15.
     vi.useFakeTimers({ toFake: ['Date'] });

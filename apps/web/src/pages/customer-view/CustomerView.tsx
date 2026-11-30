@@ -5,7 +5,8 @@
  * Public customer order summary — token-gated, NO authentication.
  *
  * Fetches `/public/estimate/:token` with a plain fetch (no Supabase
- * session exists here). This page used to be an estimate that dead-ended
+ * session exists here; the staff preview below is the one exception).
+ * This page used to be an estimate that dead-ended
  * into a one-line "already confirmed" card; it is now a PERMANENT order
  * summary that the same emailed link keeps opening for the life of the
  * order:
@@ -69,6 +70,8 @@
  * which is the point, but four things change:
  *   - a draft renders instead of the "link isn't ready yet" card, since
  *     previewing BEFORE sending is the whole reason the button exists;
+ *   - the data is read from `GET /api/orders/preview/:token` with the
+ *     staff session, since the public route no longer serves drafts;
  *   - Confirm, the cancellation controls and the change-request send are
  *     inert, so a staff member cannot confirm an order on the customer's
  *     behalf, or file a request as them, just by looking;
@@ -95,6 +98,7 @@ import RevisionInfo from './RevisionInfo';
 import type { RevisionStamp } from './revisionView';
 import { displayName } from '../../lib/customerName';
 import { maintenanceMessage } from '../../lib/maintenance';
+import { ApiError, apiFetch } from '../../lib/api';
 import { measuredWidths } from '../../lib/lineItemCompleteness';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8787';
@@ -547,9 +551,26 @@ export default function CustomerView({
   /**
    * (Re)loads the public payload. Called on mount and after every
    * mutation, so server-computed figures (balance, request flag) are
-   * always the server's, never patched client-side.
+   * always the server's, never patched client-side. In staff preview the
+   * payload comes from the authenticated preview route, because the
+   * public route answers 404 for a draft.
    */
   const load = useCallback(async (): Promise<void> => {
+    if (preview) {
+      try {
+        const body = await apiFetch<{ data: PublicEstimate }>(`/api/orders/preview/${token}`);
+        setEstimate(body.data);
+      } catch (e) {
+        setLoadError(
+          e instanceof ApiError && (e.status === 401 || e.status === 403)
+            ? 'Sign in to the staff app in this browser to preview this estimate.'
+            : e instanceof Error
+              ? e.message
+              : 'Could not load the preview.'
+        );
+      }
+      return;
+    }
     try {
       const res = await fetch(`${API_URL}/public/estimate/${token}`);
       const body = await res.json().catch(() => null);
@@ -560,7 +581,7 @@ export default function CustomerView({
     } catch {
       setLoadError('Could not load your order. Please try again.');
     }
-  }, [token]);
+  }, [token, preview]);
 
   useEffect(() => {
     void load();

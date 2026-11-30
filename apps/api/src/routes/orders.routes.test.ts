@@ -4215,3 +4215,65 @@ describe('request body limits (Worker entry)', () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe('GET /preview/:token — staff preview of the customer page', () => {
+  const TOKEN = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+  const draftRow = {
+    id: 'd1',
+    status: 'draft',
+    order_number: 'T1114-126',
+    public_token: TOKEN,
+    title: null,
+    order_date: '2026-11-14',
+    expiry_date: '2099-01-01',
+    subtotal: 100,
+    discount_amount: 0,
+    taxable_amount: 100,
+    tax_rate: 13,
+    tax_amount: 13,
+    total: 113,
+    terms_snapshot: '',
+    confirmed_at: null,
+    line_items: [],
+    payments: [],
+    order_edit_requests: [],
+    customer: { first_name: 'Ann', last_name: 'Lee' },
+  };
+
+  it('serves a draft, built like the public payload', async () => {
+    db.responses['orders.select'] = [draftRow];
+    const res = await ordersApp.request(`/preview/${TOKEN}`, { method: 'GET' }, ENV);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: Record<string, unknown> };
+    expect(body.data.status).toBe('draft');
+    expect(body.data.total).toBe(113);
+    expect(body.data.deposit_due).toBe(56.5);
+    // Same sanitisation as the public route.
+    expect(body.data).not.toHaveProperty('id');
+    expect(body.data).not.toHaveProperty('public_token');
+    expect(db.filters).toContainEqual(['orders', 'eq', ['public_token', TOKEN]]);
+  });
+
+  it('404s on a malformed token without touching the database', async () => {
+    const res = await ordersApp.request('/preview/not-a-uuid', { method: 'GET' }, ENV);
+    expect(res.status).toBe(404);
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it('is not swallowed by GET /:id', async () => {
+    db.responses['orders.select'] = [];
+    const res = await ordersApp.request(`/preview/${TOKEN}`, { method: 'GET' }, ENV);
+    expect(await res.json()).toEqual({ error: 'Estimate not found' });
+  });
+  it('requires a staff session: a token alone does not open a draft', async () => {
+    db.responses['orders.select'] = [draftRow];
+    const worker = (await import('../index')).default;
+    const res = await worker.fetch(
+      new Request(`http://localhost/api/orders/preview/${TOKEN}`),
+      ENV as never,
+      { waitUntil: () => {}, passThroughOnException: () => {} } as never
+    );
+    expect(res.status).toBe(401);
+    expect(db.calls).not.toContain('orders.select');
+  });
+});

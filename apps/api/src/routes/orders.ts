@@ -121,6 +121,7 @@ import { deletePaymentReleasingEtransfer } from '../lib/paymentDelete';
 import { buildWarrantyCoverage } from '../lib/warranty';
 import { buildWarrantyPdf } from '../lib/warrantyPdf';
 import { logOrderEvent } from '../lib/orderLog';
+import { PUBLIC_TOKEN_RE, buildPublicEstimatePayload, loadOrderByPublicToken } from '../lib/publicEstimate';
 import {
   sendEmail,
   brandFromSettings,
@@ -1246,6 +1247,29 @@ app.get('/grouped', async (c) => {
     return c.json({ error: e instanceof Error ? e.message : 'Could not read items' }, 500);
   }
   return c.json({ data: groupOrdersByCustomer(rows) });
+});
+
+/**
+ * Staff preview of the customer page — the payload behind the order
+ * page's "Customer View" button (`/customer/:token?preview=1`).
+ *
+ * Serves exactly what `GET /public/estimate/:token` would (one builder,
+ * `lib/publicEstimate.ts`), for ANY status including `draft`. It exists
+ * because the public route refuses drafts: previewing before sending is
+ * the point of the button, but an unsent estimate must not be readable
+ * by token alone. Lives under `/api/*`, so it needs a staff JWT.
+ * MUST stay registered before `/:id` (AI_GUIDELINES rule 8).
+ */
+app.get('/preview/:token', async (c) => {
+  const token = c.req.param('token');
+  if (!PUBLIC_TOKEN_RE.test(token)) return c.json({ error: 'Estimate not found' }, 404);
+  const sb = createSupabaseAdmin(c.env);
+  const order = await loadOrderByPublicToken(sb, token);
+  if (!order) return c.json({ error: 'Estimate not found' }, 404);
+  const status = await applyDefensiveExpiry(sb, order);
+  const built = await buildPublicEstimatePayload(sb, order, status);
+  if ('error' in built) return c.json({ error: 'Could not build the preview.' }, 500);
+  return c.json(built);
 });
 
 /** Order numbers look like `M2010-126`; anything else is refused before a query. */
