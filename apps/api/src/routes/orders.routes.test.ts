@@ -153,6 +153,7 @@ import ordersApp from './orders';
 import { pricingFingerprint } from '../lib/priceLock';
 import { lockInputFromRow } from '../lib/priceLockStore';
 import { buildPublicQuote } from '../lib/publicQuote';
+import { torontoDateISO } from '../lib/timeText';
 
 /** Standard env bindings for app.request. */
 const ENV = {
@@ -453,10 +454,10 @@ describe('POST /api/orders', () => {
   });
 
   it('refuses a sent order edited to have no bottom rail, and writes nothing', async () => {
-    const future = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
+    const future = torontoDateISO(14);
     db.responses['orders.select'] = [{ id: 'br2', status: 'sent', expiry_date: future, line_items: [] }];
     const p = payload() as unknown as { line_items: Record<string, unknown>[]; order_date: string; expiry_date: string };
-    p.order_date = new Date().toISOString().slice(0, 10);
+    p.order_date = torontoDateISO();
     p.expiry_date = future;
     p.line_items[0].bottom_rail_id = null;
     const res = await ordersApp.request('/br2', {
@@ -551,7 +552,7 @@ describe('POST /api/orders/:id/mark-sent', () => {
     id: 'e7',
     status: 'draft',
     // Relative, not hardcoded — a fixed date would turn this into a time bomb.
-    expiry_date: new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10),
+    expiry_date: torontoDateISO(14),
     ...over,
   });
 
@@ -1675,8 +1676,8 @@ describe('Dual Shades line items', () => {
   });
 
   it('refuses a Dual line without a back fabric on a sent order', async () => {
-    const future = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
-    const today = new Date().toISOString().slice(0, 10);
+    const future = torontoDateISO(14);
+    const today = torontoDateISO();
     db.responses['orders.select'] = [{ id: 's1', status: 'sent', expiry_date: future, line_items: [] }];
     const p = dualPayload({ attributes: {} }) as unknown as { order_date: string; expiry_date: string };
     p.order_date = today;
@@ -2064,7 +2065,7 @@ describe('PUT /api/orders/:id — visibility gate', () => {
 describe('PUT /api/orders/:id — expiry revive', () => {
   /** An ISO date `days` from today (negative = in the past). */
   function isoFromToday(days: number) {
-    return new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+    return torontoDateISO(days);
   }
 
   /** Seeds the pre-update read for order `o1` at the given status/expiry. */
@@ -2586,12 +2587,12 @@ describe('per-item price lock (migration 39)', () => {
   it('returns a revived estimate to live pricing in the same save', async () => {
     // Expired + a new expiry today-or-later means the order goes back to
     // `draft`: a fresh quote, priced from today's catalog.
-    const future = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+    const future = torontoDateISO(30);
     seedExisting('expired', [lockedBlindRow(), lockedPresetRow()]);
     db.responses['materials.select'] = [{ ...MATERIAL, price_per_sqm: 110 }];
     const body = editPayload();
     body.expiry_date = future;
-    body.order_date = new Date().toISOString().slice(0, 10);
+    body.order_date = torontoDateISO();
     const res = await put(body);
     expect(res.status).toBe(200);
     const [blind] = savedRows();
@@ -2802,8 +2803,8 @@ describe('per-item price lock (migration 39)', () => {
       { id: 'o1', status: 'expired', expiry_date: '2026-07-17', line_items: [lockedBlindRow()] },
     ];
     const { body } = blindOnlyPayload();
-    body.expiry_date = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
-    body.order_date = new Date().toISOString().slice(0, 10);
+    body.expiry_date = torontoDateISO(14);
+    body.order_date = torontoDateISO();
     const res = await put(body);
     expect(res.status).toBe(200);
     expect(savedRows()[0].quoted_base_price).toBeNull();
@@ -2901,8 +2902,8 @@ describe('per-item price lock (migration 39)', () => {
         id: 'o1',
         status: 'draft',
         order_number: 'F0307-900',
-        order_date: new Date().toISOString().slice(0, 10),
-        expiry_date: new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10),
+        order_date: torontoDateISO(),
+        expiry_date: torontoDateISO(14),
         subtotal: 182, discount_amount: 0, taxable_amount: 182, tax_amount: 23.66, total: 205.66,
         public_token: null,
         terms_snapshot: null,
@@ -3579,8 +3580,8 @@ describe('incomplete draft items — saving (spec 2026-11-02)', () => {
     ordersApp.request('/', { method: 'POST', body: JSON.stringify(body), headers: json }, ENV);
   const put = (id: string, body: unknown) =>
     ordersApp.request(`/${id}`, { method: 'PUT', body: JSON.stringify(body), headers: json }, ENV);
-  const future = () => new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
-  const today = () => new Date().toISOString().slice(0, 10);
+  const future = () => torontoDateISO(14);
+  const today = () => torontoDateISO();
   /** payload() with its blind replaced by a bulk-added blank row. */
   function blankPayload(over: Record<string, unknown> = {}) {
     const p = payload() as unknown as { line_items: Record<string, unknown>[]; order_date: string; expiry_date: string };
@@ -3662,7 +3663,7 @@ describe('incomplete draft items — saving (spec 2026-11-02)', () => {
 });
 
 describe('incomplete draft items — leaving draft is gated (spec 2026-11-02)', () => {
-  const future = () => new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
+  const future = () => torontoDateISO(14);
   /** A Roller row with its scoped control still open. */
   const OPEN_ROW = {
     item_type: 'blind', position: 0, room_name: 'Kitchen', blinds_type: 'Roller', panels: [70], height_cm: 200,
@@ -3677,7 +3678,7 @@ describe('incomplete draft items — leaving draft is gated (spec 2026-11-02)', 
   /** A full order bundle, as `readDetail` returns it, for /pdf. */
   function bundle(status: string) {
     return {
-      id: 'g1', status, order_number: 'F0307-126', order_date: new Date().toISOString().slice(0, 10), expiry_date: future(),
+      id: 'g1', status, order_number: 'F0307-126', order_date: torontoDateISO(), expiry_date: future(),
       subtotal: 0, discount_amount: 0, taxable_amount: 0, tax_amount: 0, total: 0, tax_rate: 0.13,
       public_token: 'tok', terms_snapshot: null, line_items: [OPEN_ROW], payments: [], customer_id: 'c1',
       customer: { first_name: 'A', last_name: 'B', email: 'a@example.com', phone: '', shipping_address_line1: '', shipping_address_line2: '', shipping_city: '', shipping_province: '', shipping_postal_code: '', billing_same_as_shipping: true, billing_address_line1: '', billing_address_line2: '', billing_city: '', billing_province: '', billing_postal_code: '' },

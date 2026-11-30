@@ -43,6 +43,7 @@ import { incompleteDraftMessages } from './orderCompleteness';
 import { logOrderEvent } from './orderLog';
 import { stampSent } from './orderRevisions';
 import { freezeOrderPrices } from './priceLockStore';
+import { torontoDateISO } from './timeText';
 
 /** The order columns the send route reads for each candidate row. */
 export interface SendCandidateRow {
@@ -477,7 +478,7 @@ export async function runEstimateSend(
   customerId: string,
   input: EstimateSendInput
 ): Promise<EstimateSendResult> {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = torontoDateISO();
 
   const { data: customer, error: customerError } = await sb
     .from('customers')

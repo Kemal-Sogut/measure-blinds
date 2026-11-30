@@ -155,6 +155,7 @@ vi.mock('../lib/email', async (importOriginal) => ({
 
 import customersApp from './customers';
 import { buildPublicQuote } from '../lib/publicQuote';
+import { torontoDateISO } from '../lib/timeText';
 
 const ENV = {
   SUPABASE_URL: 'https://example.supabase.co',
@@ -256,7 +257,7 @@ describe('POST /api/customers/:id/public-link', () => {
 });
 
 describe('GET /api/customers/:id/sendable-estimates', () => {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = torontoDateISO();
   const row = (over: Record<string, unknown> = {}) => ({
     id: 'o1',
     order_number: 'M2010-126',

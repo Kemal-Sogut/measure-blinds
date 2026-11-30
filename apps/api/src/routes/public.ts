@@ -62,6 +62,7 @@ import { rateLimit } from '../middleware/rateLimit';
 import { displayName } from '../lib/customerName';
 import { recordNotification } from '../lib/notifications';
 import { toPublicQuoteFields } from '../lib/publicQuote';
+import { torontoDateISO } from '../lib/timeText';
 import {
   isStaleConfirm,
   resolveAcceptance,
@@ -331,7 +332,7 @@ async function effectiveStatus(
   sb: SupabaseClient,
   order: { id: string; status: string; expiry_date: string }
 ): Promise<string> {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = torontoDateISO();
   if (order.status === 'sent' && order.expiry_date < today) {
     await sb.from('orders').update({ status: 'expired' }).eq('id', order.id);
     return 'expired';

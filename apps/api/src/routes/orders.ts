@@ -113,7 +113,7 @@ import { recordPaymentWithClaim } from '../lib/etransferClaim';
 import { generateOrderNumber, parseDateOnly } from '../lib/orderNumber';
 import { buildDocumentPdf, fetchLogo, toBase64, type PdfDocumentData } from '../lib/pdf';
 import { greetingName } from '../lib/customerName';
-import { formatDateLong } from '../lib/timeText';
+import { formatDateLong, torontoDateISO } from '../lib/timeText';
 import { issueWarrantyIfPaid } from '../lib/warrantyIssue';
 import { toDuplicateInput } from '../lib/orderDuplicate';
 import { deleteOrderCascade } from '../lib/orderDelete';
@@ -1063,7 +1063,7 @@ export async function applyDefensiveExpiry(
   sb: SupabaseClient,
   order: { id: string; status: string; expiry_date: string }
 ): Promise<string> {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = torontoDateISO();
   if (order.status === 'sent' && order.expiry_date < today) {
     await sb.from('orders').update({ status: 'expired' }).eq('id', order.id);
     return 'expired';
@@ -1301,7 +1301,7 @@ async function createOrderFromInput(
   logMessage: string
 ): Promise<{ order: Record<string, unknown> } | { error: string; status: 400 | 500 }> {
   // Resolve dates: default order_date = today, expiry = +default_expiry_days.
-  const order_date = input.order_date ?? new Date().toISOString().slice(0, 10);
+  const order_date = input.order_date ?? torontoDateISO();
   let expiry_date = input.expiry_date;
   if (!expiry_date) {
     const { data: company } = await sb
@@ -1464,7 +1464,7 @@ app.put('/:id', async (c) => {
     : null;
   if (restore && !restore.ok) return c.json({ error: restore.error }, restore.status);
 
-  const order_date = input.order_date ?? new Date().toISOString().slice(0, 10);
+  const order_date = input.order_date ?? torontoDateISO();
   const expiry_date = input.expiry_date ?? existing.expiry_date;
   if (expiry_date < order_date) {
     return c.json({ error: 'Expiry date cannot be before the order date.' }, 400);
@@ -1506,7 +1506,7 @@ app.put('/:id', async (c) => {
   // date to today-or-later returns it to `draft`. Decided HERE, above the
   // pricing, because a revived estimate is a fresh quote — it goes back
   // to live pricing in the same save that revives it.
-  const today = new Date().toISOString().slice(0, 10);
+  const today = torontoDateISO();
   const reviveToDraft = existing.status === 'expired' && expiry_date >= today;
 
   // From `sent` onward every item keeps the price it was QUOTED at, so
@@ -1919,7 +1919,7 @@ app.post('/:id/mark-sent', async (c) => {
   if (!EDITABLE.includes(existing.status)) {
     return c.json({ error: `A ${existing.status} order cannot be marked as sent.` }, 409);
   }
-  const today = new Date().toISOString().slice(0, 10);
+  const today = torontoDateISO();
   if (existing.expiry_date < today) {
     return c.json({ error: 'This estimate has expired — update the expiry date first.' }, 400);
   }
@@ -2328,7 +2328,7 @@ app.post('/:id/payments', async (c) => {
     );
   }
 
-  const paid_on = input.paid_on ?? new Date().toISOString().slice(0, 10);
+  const paid_on = input.paid_on ?? torontoDateISO();
   const outcome = await recordPaymentWithClaim(sb, id, existing.status, {
     amount: input.amount,
     paid_on,
@@ -2592,7 +2592,7 @@ app.get('/:id/warranty-pdf', async (c) => {
   const startsOn: string =
     order.warranty_starts_on ??
     [...payDates].sort().pop() ??
-    new Date().toISOString().slice(0, 10);
+    torontoDateISO();
 
   try {
     const pdf = await buildWarrantyPdf({
@@ -2610,7 +2610,7 @@ app.get('/:id/warranty-pdf', async (c) => {
         phone: company.phone,
         address: company.address,
       },
-      issuedOn: new Date().toISOString().slice(0, 10),
+      issuedOn: torontoDateISO(),
       logo: await fetchLogo(company.logo_url),
     });
     // Re-slice into a plain ArrayBuffer — Hono's body type rejects

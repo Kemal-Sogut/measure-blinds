@@ -20,6 +20,7 @@
 import { Hono } from 'hono';
 import { createSupabaseAdmin } from '../lib/supabase';
 import { ensureOrderToken } from '../lib/customerLink';
+import { torontoDateISO } from '../lib/timeText';
 import {
   PORTAL_STATUSES,
   isPortalVisible,
@@ -59,7 +60,7 @@ app.get('/:token', async (c) => {
     .order('created_at', { ascending: false });
   if (error) return c.json({ error: error.message }, 500);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = torontoDateISO();
   const items: PortalItem[] = [];
   try {
     for (const row of (rows ?? []) as PortalOrderRow[]) {

@@ -341,6 +341,24 @@ function postJson(path: string, body: unknown) {
 }
 
 describe('GET /public/estimate/:token', () => {
+  it('keeps an estimate live through the evening of its last valid day in Toronto', async () => {
+    // 9:30 PM on Nov 14 in Toronto; the UTC calendar already says Nov 15.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-15T02:30:00.000Z'));
+    try {
+      db.order = { ...sentOrder(), status: 'sent', expiry_date: '2026-11-14' };
+      const res = await req(`/estimate/${TOKEN}`);
+      const body = (await res.json()) as { data: { status: string } };
+      expect(body.data.status).toBe('sent');
+      // The real harm was the persisted flip: no write may have set the
+      // order to expired, and the stored row must still read 'sent'.
+      expect(db.lastUpdate?.status).not.toBe('expired');
+      expect(db.order?.status).toBe('sent');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('rejects malformed tokens with 404', async () => {
     const res = await req('/estimate/not-a-uuid');
     expect(res.status).toBe(404);
