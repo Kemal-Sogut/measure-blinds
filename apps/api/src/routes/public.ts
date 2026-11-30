@@ -57,6 +57,7 @@
 import { Hono } from 'hono';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createSupabaseAdmin } from '../lib/supabase';
+import { publicFailure } from '../lib/publicErrors';
 import publicCustomerRoutes from './publicCustomer';
 import { rateLimit } from '../middleware/rateLimit';
 import { displayName } from '../lib/customerName';
@@ -359,7 +360,7 @@ app.post('/estimate/:token/confirm', async (c) => {
     .eq('status', 'sent')
     .select('id, total, order_number')
     .maybeSingle();
-  if (error) return c.json({ error: error.message }, 500);
+  if (error) return publicFailure(c, 'confirm', error);
   if (!updated) return c.json({ error: 'This estimate has already been confirmed.' }, 409);
   // What the customer accepted: the revision's total, not later unsent edits.
   const acceptedTotal = acceptance.acceptedTotal ?? Number(updated.total);
@@ -456,7 +457,7 @@ app.post('/estimate/:token/cancel-request', async (c) => {
     .is('cancel_requested_at', null)
     .select('id')
     .maybeSingle();
-  if (error) return c.json({ error: error.message }, 500);
+  if (error) return publicFailure(c, 'cancel-request', error);
   if (!updated) {
     return c.json({ error: 'We have already received your cancellation request.' }, 409);
   }
@@ -497,7 +498,7 @@ app.post('/estimate/:token/cancel-withdraw', async (c) => {
     .not('cancel_requested_at', 'is', null)
     .select('id')
     .maybeSingle();
-  if (error) return c.json({ error: error.message }, 500);
+  if (error) return publicFailure(c, 'cancel-withdraw', error);
   if (!updated) {
     return c.json({ error: 'There is no cancellation request to withdraw.' }, 409);
   }
@@ -566,7 +567,7 @@ app.post('/estimate/:token/edit-request', async (c) => {
     .select('id', { count: 'exact', head: true })
     .eq('order_id', order.id)
     .is('resolved_at', null);
-  if (countError) return c.json({ error: countError.message }, 500);
+  if (countError) return publicFailure(c, 'edit-request count', countError);
   if ((count ?? 0) >= MAX_OPEN_EDIT_REQUESTS) {
     return c.json(
       { error: 'We already have your change requests. Please contact us directly.' },
@@ -579,7 +580,7 @@ app.post('/estimate/:token/edit-request', async (c) => {
     .insert({ order_id: order.id, message })
     .select('id, message, created_at, resolved_at')
     .single();
-  if (error) return c.json({ error: error.message }, 500);
+  if (error) return publicFailure(c, 'edit-request insert', error);
 
   // The message itself is deliberately NOT interpolated into the trail:
   // staff read it in full on the order page, and the trail stays a
@@ -700,7 +701,7 @@ app.post('/appointment/:token/confirm', async (c) => {
     .update({ status: 'confirmed', confirmed_at: new Date().toISOString() })
     .eq('id', appt.id)
     .eq('status', 'proposed');
-  if (error) return c.json({ error: error.message }, 500);
+  if (error) return publicFailure(c, 'appointment confirm', error);
 
   await notifyAppointmentResponse(c, appt, true);
   return c.json({ data: { status: 'confirmed' } });
@@ -728,7 +729,7 @@ app.post('/appointment/:token/request', async (c) => {
     .from('appointments')
     .update({ status: 'change_requested', response_note: note })
     .eq('id', appt.id);
-  if (error) return c.json({ error: error.message }, 500);
+  if (error) return publicFailure(c, 'appointment request', error);
 
   await notifyAppointmentResponse(c, appt, false, note);
   return c.json({ data: { status: 'change_requested' } });
