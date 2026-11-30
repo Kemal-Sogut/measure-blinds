@@ -15,7 +15,9 @@
 out-of-date screen is refused with 409 `version_conflict`; the editor offers Overwrite or Cancel. Do not roll the API
 back alone while this web is live (every save would 400 on `expected_version`).
 
-**Payments & e-Transfer integrity (audit remediation Plan 3), DEPLOYED 2026-11-25 (PR #80; API `ecd97da4`, web auto-deployed):** unconfirm is refused while a payment exists; one payment per submit (`client_key`) and per e-Transfer (guarded claim, `lib/etransferClaim.ts`); the webhook stores the e-Transfer row first and requires the Gmail message id; deleting a payment returns its e-Transfer to pending (`lib/paymentDelete.ts`). The new Gmail script is installed (2026-11-25; Script Properties `SECRET_KEY` + `SHOP_ADDRESS` set, `selfTest` and a real-deposit check passed, 5-minute trigger). **Plan 3b (e-Transfer / hand-entered duplicate guard) DEPLOYED 2026-11-25 (PR #81; API `fe50a587`, web `35159321`):** a same-amount payment dated within 3 days that came in the other way is held (webhook) or asked about (hand entry, applying a pending transfer). Next: Plan 4 (Toronto dates). See `knowledge/history/bug_fixes.md` 2026-11-25 (both entries).
+**Payments & e-Transfer integrity (audit remediation Plan 3), DEPLOYED 2026-11-25 (PR #80; API `ecd97da4`, web auto-deployed):** unconfirm is refused while a payment exists; one payment per submit (`client_key`) and per e-Transfer (guarded claim, `lib/etransferClaim.ts`); the webhook stores the e-Transfer row first and requires the Gmail message id; deleting a payment returns its e-Transfer to pending (`lib/paymentDelete.ts`). The new Gmail script is installed (2026-11-25; Script Properties `SECRET_KEY` + `SHOP_ADDRESS` set, `selfTest` and a real-deposit check passed, 5-minute trigger). **Plan 3b (e-Transfer / hand-entered duplicate guard) DEPLOYED 2026-11-25 (PR #81; API `fe50a587`, web `35159321`):** a same-amount payment dated within 3 days that came in the other way is held (webhook) or asked about (hand entry, applying a pending transfer). See `knowledge/history/bug_fixes.md` 2026-11-25 (both entries).
+
+**Toronto dates (audit remediation Plan 4), DEPLOYED 2026-11-30 (PR #83; API `67e66728`, no web change, no migration):** default order and payment dates, estimate expiry (per-read check and daily cron), the customer-link visibility check, sendable estimates and warranty dates all use the Toronto calendar date. A source-scanning test fails the build if the UTC "today" pattern returns. Next: Plan 5 (public surface). See `knowledge/history/bug_fixes.md` 2026-11-30.
 
 **Text size setting (Settings → Display, per device; commit `45c82de` on `feat/website-lead-form`, not
 deployed):** Default / Large / Extra large scale every font via `--font-scale`; see engine_features 2026-11-04.
@@ -329,6 +331,10 @@ alert row + shop email; `/leads` page with New / Handled / All filters and a sid
 Delete. The Inbox list has the same Handled / Delete icons.
 
 ## What's Left / Known Issues
+- **Toronto dates:** `torontoDateISO(n)` with a non-zero offset can land one day off within about an hour of local
+  midnight on a daylight-saving weekend (it adds whole 24-hour days). No current caller is affected; fix it before
+  using an offset near midnight. Estimates expired a day early before 2026-11-30 stay expired until their expiry
+  date is edited.
 - **Text size:** at Extra large on 1024–1279px screens the Orders-list stat tiles truncate five-digit amounts;
   the app has not been walked page by page at Extra large.
 - **Website leads:** apply migration 53 with the API deploy (52 is already applied), then deploy the web, paste the snippet into WordPress (Elementor HTML
