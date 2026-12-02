@@ -1,5 +1,41 @@
 # Bug Fixes History
 
+## 2026-12-02 — Public routes hardened: leads, size and rate limits, drafts, customer links, error text
+Worker `apps/api/src/lib/leadCustomer.ts`, `lib/leadAlerts.ts`, `lib/publicEstimate.ts` (new),
+`lib/publicErrors.ts` (new), `middleware/rateLimit.ts`, `index.ts`, `routes/public.ts`, `routes/publicCustomer.ts`,
+`routes/leadIntake.ts`, `routes/orders.ts`, `wrangler.toml`; web `pages/customer-view/CustomerView.tsx`,
+`pages/leads/leadText.ts`. PR #86 (merged 2026-11-30); web auto-deployed on merge; **API deployed 2026-12-02**
+(Worker `0c55e9d4`, 16:32 UTC, from a clean checkout of `origin/main` `fff25e5`). No migration. `TURNSTILE_SECRET`
+was set 2026-11-30 and the WordPress embed carries `data-sitekey`; the owner confirmed a real submission, and a
+token-less post gets 403. Checked live after the deploy: a 40 KB body gets 413 on `/intake` and `/public`, and the
+preview route answers 401 without a session.
+- **Stale deploy, 2026-11-30 → 2026-12-02:** the first API deploy for this PR (Worker `879ae809`, 2026-11-30
+  18:36 UTC) was built from a checkout without Plan 5: it had no rate-limit bindings and no body caps. The local
+  `main` checkout was then still on `d4be5b7` (Plan 2) and was pulled 51 s later, so Plans 3, 3b and 4 were most
+  likely not live in that window either (not provable: the deployed script could not be read back). The web was on
+  Plan 5, so the staff Customer View preview failed in that window. Deploy the API only from a checkout at
+  `origin/main` (audit Plan 8's deploy preflight would refuse a stale tree).
+- **Website leads:** a lead whose email matches a customer is linked to that customer, and the customer row is
+  never written to, not even its blank fields. The lead row keeps what the visitor typed; the shop email and the
+  Leads page say the saved details were not changed. Leads matched before this kept their filled-in blanks.
+- **Rate and size limits:** each `rateLimit()` call has its own counters, so `/public` and `/intake` no longer share
+  one budget per IP. In production the Cloudflare rate-limit bindings decide (`PUBLIC_LIMITER` 20/min,
+  `INTAKE_LIMITER` 5/min, `[[ratelimits]]` in `wrangler.toml`, namespace ids `1001`/`1002`); the in-memory counter
+  remains the local and test fallback. Bodies over 32 KB on `/intake`, `/public` and `/webhooks`, and over 4 MB on
+  `/api`, get 413 before a handler runs.
+- **Drafts:** `GET /public/estimate/:token` answers 404 for a `draft`. The order page's Customer View preview reads
+  the staff-authenticated `GET /api/orders/preview/:token`, registered before `/:id`. Both are built by
+  `buildPublicEstimatePayload` in `lib/publicEstimate.ts`, which also holds the token loader and ledger helpers the
+  other public estimate routes share.
+- **Customer change:** when `PUT /api/orders/:id` moves an order to another customer and it has a public token, the
+  token is replaced and the trail logs "Customer changed — the previous customer link was retired." The new
+  customer gets the new link on the next send or through their customer link.
+- **Error text:** public routes log the database error (`Public route failure (<scope>): …`, read with
+  `wrangler tail`) and return "Something went wrong. Please try again." (`publicFailure`). `lib/publicErrors.test.ts`
+  scans `public.ts`, `publicCustomer.ts` and `leadIntake.ts` so a raw error message cannot come back.
+- **Known limits:** Cloudflare's rate-limit counters are approximate and per location. The rewording under a lead's
+  customer link on the Leads page was not rendered in a harness (plain wrapping text).
+
 ## 2026-11-30 — "Today" is the Toronto calendar date everywhere in the API
 Worker `apps/api/src/index.ts` (daily expiry cron), `lib/estimateSend.ts`, `lib/warrantyIssue.ts`,
 `routes/customers.ts`, `routes/orders.ts`, `routes/public.ts`, `routes/publicCustomer.ts`; tests
