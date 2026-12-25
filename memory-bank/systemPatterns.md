@@ -152,6 +152,8 @@ not, because an edit request is not time-critical and the order page already sho
 The STAFF-side colour is load-bearing: the cancellation banner is red because it must be
 answered before anything else proceeds, and the edit-request card is amber precisely so that
 distinction survives. Two red cards would flatten it.
+- **Removing a visit is announced:** `lib/appointmentCancel.ts` emails the customer first (the appointment
+  route refuses to delete if the send fails). Order stage changes drop the visit WITHOUT an email, on purpose.
 
 ## Expandable/collapsible sections (2026-07-07)
 No accordion component existed anywhere in `apps/web/src` before the customer-view

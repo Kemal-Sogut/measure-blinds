@@ -832,6 +832,12 @@ export interface ReviewRequestInputs {
   customerFirstName: string;
   /** The company's Google review link. */
   reviewUrl: string;
+  /**
+   * Link to the page where the customer can switch these emails off
+   * (`/email-preferences/:token`). Omitted only if a token could not be
+   * minted; the email is then sent without the line.
+   */
+  unsubscribeUrl?: string;
 }
 
 /**
@@ -850,7 +856,8 @@ export function buildReviewRequestHtml(i: ReviewRequestInputs): string {
       <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:${C.body};">If you have two minutes, a Google review helps neighbours find us &mdash; and it means a lot to our small team.</p>
       <table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto;"><tr><td style="width:280px;">${primaryButtonHtml(url, 'Review us on Google')}</td></tr></table>
     </div>
-    ${finePrintHtml(`Anything not quite right? Reply to this email first &mdash; we&#39;ll make it right before anything else.`)}`;
+    ${finePrintHtml(`Anything not quite right? Reply to this email first &mdash; we&#39;ll make it right before anything else.`)}
+    ${i.unsubscribeUrl ? `<p style="margin:16px 0 0;font-size:12px;line-height:1.6;color:${C.faintest};">Prefer not to get review requests? <a href="${escapeHtml(i.unsubscribeUrl)}" style="color:${C.faintest};">Stop these emails</a>.</p>` : ''}`;
   return brandedShell(i.company, body);
 }
 

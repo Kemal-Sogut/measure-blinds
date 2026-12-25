@@ -380,6 +380,8 @@ describe('GET /public/estimate/:token', () => {
     expect(body.data.terms).toBe('Terms here');
     expect(body.data).not.toHaveProperty('id');
     expect(body.data).not.toHaveProperty('public_token');
+    expect(body.data).not.toHaveProperty('confirmed_ip');
+    expect(body.data).not.toHaveProperty('confirmed_user_agent');
   });
 
   it('404 for unknown token', async () => {
@@ -542,6 +544,43 @@ describe('POST /public/estimate/:token/confirm', () => {
     // the confirmation once, not once per customer click.
     expect(sentEmails).toHaveLength(1);
     expect(sentEmails[0].subject).toContain('confirmed');
+  });
+
+  it('records when the terms were accepted and where the confirmation came from', async () => {
+    const res = await publicApp.request(
+      `/estimate/${TOKEN}/confirm`,
+      {
+        method: 'POST',
+        headers: {
+          'CF-Connecting-IP': '203.0.113.21',
+          'User-Agent': 'TestBrowser/1.0',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ terms_accepted: true }),
+      },
+      ENV
+    );
+    expect(res.status).toBe(200);
+    expect(db.lastUpdate).toMatchObject({
+      status: 'awaiting_payment',
+      terms_accepted_at: expect.any(String),
+      confirmed_ip: '203.0.113.21',
+      confirmed_user_agent: 'TestBrowser/1.0',
+    });
+  });
+
+  it('leaves terms_accepted_at null when the page did not send the tick', async () => {
+    await req(`/estimate/${TOKEN}/confirm`, 'POST');
+    expect(db.lastUpdate).toMatchObject({ terms_accepted_at: null });
+  });
+
+  it('truncates an absurd user agent', async () => {
+    await publicApp.request(
+      `/estimate/${TOKEN}/confirm`,
+      { method: 'POST', headers: { 'CF-Connecting-IP': '203.0.113.22', 'User-Agent': 'x'.repeat(2000) } },
+      ENV
+    );
+    expect(String((db.lastUpdate as Record<string, unknown>).confirmed_user_agent)).toHaveLength(300);
   });
 
   it('raises exactly one order_confirmed alert linked to the order', async () => {
@@ -1174,9 +1213,11 @@ describe('estimate revisions on the public page', () => {
     db.order = orderWith(160, 113);
     const res = await postJson(`/estimate/${TOKEN}/confirm`, { rev_no: 1 });
     expect(res.status).toBe(409);
-    expect(((await res.json()) as Payload).error).toBe(
+    const body = (await res.json()) as { error: string; code?: string };
+    expect(body.error).toBe(
       'This estimate was just updated. Please review the latest version before confirming.'
     );
+    expect(body.code).toBe('stale_version');
     expect(db.updated).toBe(false);
     expect(db.logs).toEqual([]);
     expect(db.notifications).toEqual([]);

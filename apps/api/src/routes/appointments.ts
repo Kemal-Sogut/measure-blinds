@@ -20,7 +20,8 @@
  *   POST   /:id/propose    re-propose a new time (same public link)
  *   POST   /:id/confirm    staff-side confirm — the customer agreed
  *                          through another channel; no email is sent
- *   DELETE /:id            remove an appointment
+ *   DELETE /:id            email the customer that it is cancelled, then
+ *                          remove it (`?notify=0` skips the email)
  *
  * Estimate visits are CONFIRMED the moment they are created — there is
  * no approval step for the customer. Their email is a booking
@@ -48,6 +49,7 @@ import {
 } from '../lib/email';
 import { scheduleWindow, customerLocation } from '../lib/timeText';
 import { displayName, greetingName } from '../lib/customerName';
+import { announceVisitCancelled, type CancellableVisit } from '../lib/appointmentCancel';
 import type { AuthVariables } from '../middleware/auth';
 import type { Env } from '../index';
 
@@ -622,22 +624,61 @@ app.post('/:id/confirm', async (c) => {
   return c.json({ data });
 });
 
-/** Removes a visit from the schedule entirely. */
+/**
+ * Removes an appointment (either kind) and tells the customer.
+ *
+ * When the visit is upcoming, was announced to the customer and they
+ * have an email address (`lib/appointmentCancel.ts`), a cancellation
+ * email is sent FIRST and the row is deleted only after it succeeds
+ * (email-then-persist): a failed send answers 502 and removes nothing,
+ * so a customer is never left expecting a visit that silently vanished.
+ * The 502 carries `code: 'notify_failed'`, on which the app offers to
+ * remove the visit without emailing.
+ * `?notify=0` skips the email for the cases where staff have already
+ * spoken to the customer.
+ *
+ * Responds `{ id, customer_notified }` so the app can say which happened.
+ */
 app.delete('/:id', async (c) => {
   const id = c.req.param('id');
+  const notify = c.req.query('notify') !== '0';
   const sb = createSupabaseAdmin(c.env);
-  const { data: existing } = await sb
+  const { data: row } = await sb
     .from('appointments')
-    .select('id, kind, order_id')
+    .select(APPT_SELECT)
     .eq('id', id)
     .maybeSingle();
+  const existing = row as (CancellableVisit & { id: string; order_id: string | null }) | null;
   if (!existing) return c.json({ error: 'Appointment not found' }, 404);
+
+  let customerNotified = false;
+  if (notify) {
+    try {
+      customerNotified = (await announceVisitCancelled(c.env, sb, existing)) === 'sent';
+    } catch (e) {
+      return c.json(
+        {
+          error:
+            `The customer could not be emailed, so the appointment was NOT removed ` +
+            `(${e instanceof Error ? e.message : 'send failed'}). Try again, or remove it without notifying.`,
+          code: 'notify_failed',
+        },
+        502
+      );
+    }
+  }
+
   const { error } = await sb.from('appointments').delete().eq('id', id);
   if (error) return c.json({ error: error.message }, 500);
+
   if (existing.order_id) {
-    await logOrderEvent(sb, existing.order_id, 'Installation time cleared.');
+    await logOrderEvent(
+      sb,
+      existing.order_id,
+      customerNotified ? 'Installation time cleared; the customer was emailed.' : 'Installation time cleared.'
+    );
   }
-  return c.json({ data: { id } });
+  return c.json({ data: { id, customer_notified: customerNotified } });
 });
 
 export default app;

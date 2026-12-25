@@ -22,6 +22,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import CustomerView from './CustomerView';
 import PortalList from './PortalList';
+import LoadFailureCard from './LoadFailureCard';
+import { classifyLoadFailure, type LoadFailure } from './loadFailure';
 import { maintenanceMessage } from '../../lib/maintenance';
 import { portalLanding, type PortalPayload } from '../../lib/portal';
 
@@ -31,7 +33,9 @@ export default function CustomerPortal() {
   const { token = '', '*': rest = '' } = useParams();
   const orderNumber = rest ? decodeURIComponent(rest.split('/')[0]) : '';
   const [payload, setPayload] = useState<PortalPayload | null>(null);
+  // The maintenance message only; every other failure is `loadFailure`.
   const [failure, setFailure] = useState<string | null>(null);
+  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
   // Read inside the effect without making it a dependency: a detail page
   // reuses the list it already has instead of fetching again.
   const loaded = useRef(false);
@@ -43,13 +47,14 @@ export default function CustomerPortal() {
       const closed = maintenanceMessage(res, body);
       if (closed) setFailure(closed);
       else if (!res.ok) {
-        setFailure((body as { error?: string } | null)?.error ?? 'We could not find your estimates.');
+        setLoadFailure(classifyLoadFailure(res.status, 'estimates'));
       } else {
+        setLoadFailure(null);
         setPayload((body as { data: PortalPayload }).data);
         loaded.current = true;
       }
     } catch {
-      setFailure('Could not load your estimates. Please try again.');
+      setLoadFailure(classifyLoadFailure(null, 'estimates'));
     }
   }, [token]);
 
@@ -58,6 +63,17 @@ export default function CustomerPortal() {
     if (!orderNumber || !loaded.current) void load();
   }, [orderNumber, load]);
 
+  if (loadFailure && !payload) {
+    return (
+      <LoadFailureCard
+        failure={loadFailure}
+        onRetry={() => {
+          setLoadFailure(null);
+          void load();
+        }}
+      />
+    );
+  }
   if (failure) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-surface-muted p-6">

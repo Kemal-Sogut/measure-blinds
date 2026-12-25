@@ -320,8 +320,11 @@ app.post('/estimate/:token/view', async (c) => {
 
 /**
  * Customer confirm — succeeds exactly once, moving the order
- * sent → awaiting_payment. Optional body `{ rev_no }`: the version the
- * page showed; a stale one is 409 with nothing written (lib/publicRevision).
+ * sent → awaiting_payment. Optional body `{ rev_no, terms_accepted }`:
+ * `rev_no` is the version the page showed; a stale one is 409 with nothing
+ * written (lib/publicRevision). Also records `terms_accepted_at`,
+ * `confirmed_ip` and `confirmed_user_agent` as evidence of the acceptance
+ * (migration 56); none of the three is ever returned by a public route.
  * 404 unknown token · 409 already confirmed / stale page · 410 expired · 400 draft.
  */
 app.post('/estimate/:token/confirm', async (c) => {
@@ -342,10 +345,24 @@ app.post('/estimate/:token/confirm', async (c) => {
     return c.json({ error: 'This estimate has already been confirmed.' }, 409);
   }
 
-  const shown = shownRevNo(await c.req.json().catch(() => null));
+  const confirmBody = (await c.req.json().catch(() => null)) as { terms_accepted?: unknown } | null;
+  const shown = shownRevNo(confirmBody);
+  // Evidence of the acceptance (migration 56). Lenient about the tick:
+  // a page built before this field sends none, and its confirmation must
+  // still go through — it is simply recorded without a terms timestamp.
+  const now = new Date().toISOString();
+  const evidence = {
+    terms_accepted_at: confirmBody?.terms_accepted === true ? now : null,
+    confirmed_ip: c.req.header('CF-Connecting-IP') ?? null,
+    confirmed_user_agent: (c.req.header('User-Agent') ?? '').slice(0, 300) || null,
+  };
   const acceptance = await resolveAcceptance(sb, order);
   if ('error' in acceptance) return c.json({ error: 'Something went wrong. Please try again.' }, 500);
-  if (isStaleConfirm(shown, acceptance)) return c.json({ error: STALE_CONFIRM_ERROR }, 409);
+  // `code` lets the page tell this 409 ("a newer version exists — look
+  // again") apart from "already confirmed", which it treats as success.
+  if (isStaleConfirm(shown, acceptance)) {
+    return c.json({ error: STALE_CONFIRM_ERROR, code: 'stale_version' }, 409);
+  }
 
   // Guard the transition at the DB level too: only a 'sent' row updates,
   // so two racing confirms produce exactly one winner.
@@ -353,8 +370,9 @@ app.post('/estimate/:token/confirm', async (c) => {
     .from('orders')
     .update({
       status: 'awaiting_payment',
-      confirmed_at: new Date().toISOString(),
+      confirmed_at: now,
       accepted_revision_id: acceptance.acceptedRevisionId,
+      ...evidence,
     })
     .eq('id', order.id)
     .eq('status', 'sent')

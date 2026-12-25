@@ -25,9 +25,9 @@
 
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { useConfirm } from '../../components/ui';
 import { format } from 'date-fns';
-import { useConfirmAppointment, useDeleteAppointment } from '../../hooks/useCalendar';
+import { useConfirmAppointment } from '../../hooks/useCalendar';
+import { useRemoveVisit } from '../../hooks/useRemoveVisit';
 import { displayName } from '../../lib/customerName';
 import type { CalendarEvent } from '../../types';
 
@@ -99,8 +99,7 @@ export default function ScheduleSections({
   onChange: (event: CalendarEvent) => void;
 }) {
   const navigate = useNavigate();
-  const askConfirm = useConfirm();
-  const deleteMut = useDeleteAppointment();
+  const removeVisit = useRemoveVisit();
   const confirmMut = useConfirmAppointment();
 
   // Only appointments still ahead of us — see `hasPassed`.
@@ -121,19 +120,14 @@ export default function ScheduleSections({
   async function remove(event: CalendarEvent) {
     const customerName = displayName(event.customer);
     const label = event.kind === 'installation' ? event.order_number : customerName;
-    const ok = await askConfirm({
+    await removeVisit.remove(event.id, {
       title: `Remove this ${event.kind} appointment?`,
-      message: `The ${event.kind} appointment for ${label || 'this customer'} is removed from the calendar.`,
-      confirmLabel: 'Remove',
-      tone: 'danger',
+      message:
+        `The ${event.kind} appointment for ${label || 'this customer'} is removed from the calendar. ` +
+        'If it is still upcoming and they have an email address, the customer is emailed that it is cancelled.',
+      done: 'Appointment removed.',
+      failed: 'Could not remove the appointment.',
     });
-    if (!ok) return;
-    try {
-      await deleteMut.mutateAsync(event.id);
-      toast.success('Appointment removed.');
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Could not remove the appointment.');
-    }
   }
 
   function actionRow(event: CalendarEvent) {
@@ -168,7 +162,7 @@ export default function ScheduleSections({
         <button
           type="button"
           onClick={() => remove(event)}
-          disabled={deleteMut.isPending}
+          disabled={removeVisit.isPending}
           className="h-9 flex-1 rounded-md border border-border-input bg-surface text-13px font-medium text-danger hover:bg-surface-muted disabled:opacity-40"
         >
           Remove

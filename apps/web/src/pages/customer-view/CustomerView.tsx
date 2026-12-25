@@ -11,7 +11,9 @@
  * summary that the same emailed link keeps opening for the life of the
  * order:
  *
- *   not found / draft → generic error card
+ *   not found / draft → "not found" card
+ *   network, rate-limit
+ *   or server failure → retry card (`loadFailure.ts`)
  *   expired           → "contact us for a new quote" card
  *   sent              → summary + terms tick + Request Edit / Confirm
  *                       buttons (estimate)
@@ -43,8 +45,10 @@
  * Confirm is gated on an explicit "I have read and agree to the Terms &
  * Conditions" tick whenever the payload carries terms — the tick sits in
  * the fixed confirm bar and links to the (collapsed) terms section. Shops
- * with no terms configured keep the ungated button; the gate is UI-side,
- * so the acceptance is not recorded on the order row.
+ * with no terms configured keep the ungated button. The gate is UI-side;
+ * the tick is sent with the confirm and recorded as `terms_accepted_at`.
+ * Confirming then takes a second, deliberate tap in a dialog that restates
+ * the total and deposit (`confirmCopy.ts`).
  *
  * The confirm POST is rate-limited server-side and succeeds exactly
  * once; a 409 flips the UI into the confirmed state. A confirmation can
@@ -93,6 +97,11 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import PaymentSection from '../../components/PaymentSection';
 import OrderProgress from './OrderProgress';
 import CancellationRequest from './CancellationRequest';
+import { useConfirm } from '../../components/ui';
+import { safeGet, safeSet } from '../../lib/safeStorage';
+import { confirmSummary } from './confirmCopy';
+import LoadFailureCard from './LoadFailureCard';
+import { classifyLoadFailure, type LoadFailure } from './loadFailure';
 import EditRequestDialog from './EditRequestDialog';
 import RevisionInfo from './RevisionInfo';
 import type { RevisionStamp } from './revisionView';
@@ -521,15 +530,19 @@ export default function CustomerView({
   // page renders identically, but nothing here may mutate the order or
   // pollute the activity trail with an office visit.
   const preview = searchParams.get('preview') === '1';
+  // The app-wide dialog (`ConfirmProvider` wraps every route, public ones
+  // included). Named `askConfirm` because "confirm" already means the
+  // customer's own action on this page.
+  const askConfirm = useConfirm();
 
   // One-shot guard for the view ping. React StrictMode mounts effects
   // twice in development, and the ping must not fire twice.
   const pinged = useRef(false);
 
   const [estimate, setEstimate] = useState<PublicEstimate | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
   // Set when the Worker refuses with its maintenance 503. Held apart
-  // from `loadError` because it is not an error about THIS order — the
+  // from `loadFailure` because it is not an error about THIS order — the
   // shop is closed, the order is fine, and it outranks whatever the page
   // was showing before (a switch can be flipped mid-visit).
   const [maintenance, setMaintenance] = useState<string | null>(null);
@@ -547,6 +560,10 @@ export default function CustomerView({
   const [editOpen, setEditOpen] = useState(false);
   const [editBusy, setEditBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  // A neutral heads-up shown in the action bar, after a confirm the
+  // customer must follow up on: the estimate was just updated, or the
+  // confirm went through but this page could not refresh.
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   /**
    * (Re)loads the public payload. Called on mount and after every
@@ -554,32 +571,49 @@ export default function CustomerView({
    * always the server's, never patched client-side. In staff preview the
    * payload comes from the authenticated preview route, because the
    * public route answers 404 for a draft.
+   *
+   * @returns True when the page now shows the server's current version.
    */
-  const load = useCallback(async (): Promise<void> => {
+  const load = useCallback(async (): Promise<boolean> => {
     if (preview) {
       try {
         const body = await apiFetch<{ data: PublicEstimate }>(`/api/orders/preview/${token}`);
         setEstimate(body.data);
+        setLoadFailure(null);
+        return true;
       } catch (e) {
-        setLoadError(
-          e instanceof ApiError && (e.status === 401 || e.status === 403)
-            ? 'Sign in to the staff app in this browser to preview this estimate.'
-            : e instanceof Error
-              ? e.message
-              : 'Could not load the preview.'
-        );
+        setLoadFailure({
+          kind: 'not_found',
+          icon: '🔒',
+          title: 'Preview unavailable',
+          body:
+            e instanceof ApiError && (e.status === 401 || e.status === 403)
+              ? 'Sign in to the staff app in this browser to preview this estimate.'
+              : e instanceof Error
+                ? e.message
+                : 'Could not load the preview.',
+        });
+        return false;
       }
-      return;
     }
     try {
       const res = await fetch(`${API_URL}/public/estimate/${token}`);
       const body = await res.json().catch(() => null);
       const closed = maintenanceMessage(res, body);
-      if (closed) setMaintenance(closed);
-      else if (!res.ok) setLoadError((body as { error?: string })?.error ?? 'Order not found.');
-      else setEstimate((body as { data: PublicEstimate }).data);
+      if (closed) {
+        setMaintenance(closed);
+        return false;
+      }
+      if (!res.ok) {
+        setLoadFailure(classifyLoadFailure(res.status, 'order'));
+        return false;
+      }
+      setEstimate((body as { data: PublicEstimate }).data);
+      setLoadFailure(null);
+      return true;
     } catch {
-      setLoadError('Could not load your order. Please try again.');
+      setLoadFailure(classifyLoadFailure(null, 'order'));
+      return false;
     }
   }, [token, preview]);
 
@@ -606,22 +640,27 @@ export default function CustomerView({
   useEffect(() => {
     if (preview || pinged.current || !token) return;
     const key = `viewed:${token}`;
-    if (localStorage.getItem(key)) return;
+    if (safeGet(key)) return;
     pinged.current = true;
-    localStorage.setItem(key, '1');
+    // Best effort: with storage blocked the ping simply repeats on the
+    // next visit, and the server ignores it (`customer_viewed_at`).
+    safeSet(key, '1');
     void fetch(`${API_URL}/public/estimate/${token}/view`, { method: 'POST' }).catch(() => {
       // Offline or rate-limited — the next visit records it instead.
     });
   }, [preview, token]);
 
   /**
-   * POSTs the one-shot confirm. Success and 409 ("already confirmed")
+   * Asks the customer to confirm in a dialog that restates the total and
+   * the deposit, then POSTs the one-shot confirm. Success and 409 ("already confirmed")
    * are treated identically — both mean the confirmation exists, so the
    * page simply re-reads the server's version of the truth and the
-   * reload flips it into the confirmed layout. (A 409 for a stale version
-   * — staff sent an update after this page loaded — takes the same
-   * reload, which brings up the new version for the customer to review
-   * before confirming again.) There is no success
+   * reload flips it into the confirmed layout. A 409 with
+   * `code: 'stale_version'` — staff sent an update after this page loaded
+   * — takes the same reload and then shows a notice in the action bar,
+   * because the new version must be reviewed before confirming again. A
+   * reload that fails also leaves a notice, so the tap never looks like
+   * it did nothing. There is no success
    * banner: the payment instructions now occupy that slot, which is
    * what the customer needs next.
    */
@@ -629,20 +668,53 @@ export default function CustomerView({
     // Belt-and-braces with the disabled button: the terms tick is the
     // customer's assent, so nothing may POST without it.
     if (estimate?.terms && !termsAccepted) return;
+    if (!estimate) return;
+    const sure = await askConfirm({
+      title: 'Confirm this estimate?',
+      message: confirmSummary(Number(estimate.total), estimate.deposit_due),
+      confirmLabel: 'Yes, place my order',
+      cancelLabel: 'Not yet',
+      tone: 'primary',
+    });
+    if (!sure) return;
     setConfirming(true);
     setActionError(null);
+    setActionNotice(null);
     try {
       // The version on screen: a send that landed since this page loaded makes the confirm 409.
       const res = await fetch(`${API_URL}/public/estimate/${token}/confirm`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rev_no: estimate?.revision?.rev_no }),
+        body: JSON.stringify({
+          rev_no: estimate.revision?.rev_no,
+          // Sent only when the order HAS terms and the box is ticked; the
+          // Worker stamps `terms_accepted_at` from it.
+          ...(estimate.terms && termsAccepted ? { terms_accepted: true } : {}),
+        }),
       });
-      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      const body = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;
       const closed = maintenanceMessage(res, body);
       if (closed) return setMaintenance(closed);
       if (res.ok || res.status === 409) {
-        await load();
+        const refreshed = await load();
+        // A 409 with this code is NOT "already confirmed": staff sent a
+        // newer version while this page was open. The reload above has
+        // just swapped it in, so say so — otherwise the tap looks like it
+        // did nothing, or worse, like it worked.
+        const stale = res.status === 409 && body?.code === 'stale_version';
+        if (stale && refreshed) {
+          setActionNotice(
+            body?.error ?? 'This estimate was just updated. Please review the latest version before confirming.'
+          );
+        } else if (!refreshed) {
+          // The answer arrived but the re-read did not, so the old page is
+          // still on screen with its Confirm button.
+          setActionNotice(
+            stale
+              ? 'This estimate was just updated, but the new version could not be loaded. Please reload this page.'
+              : 'Your estimate is confirmed, but this page could not refresh. Please reload it to see the next step.'
+          );
+        }
         // Confirm is tapped from the fixed bar at the bottom of the page,
         // so the customer is scrolled down; the confirmed layout puts the
         // payment instructions and tracker up top. Return them there so
@@ -733,7 +805,20 @@ export default function CustomerView({
   // Outranks every other state: while the shop is closed the page must
   // say so rather than show a stale order or a misleading "not found".
   if (maintenance) return <Message icon="🛠️" title="Back shortly" body={maintenance} />;
-  if (loadError) return <Message icon="🔍" title="Order not found" body={loadError} />;
+  // Only when there is nothing to show. `load` also runs after every
+  // action to re-read the server's truth; if THAT refresh fails, the page
+  // already on screen stays rather than being replaced by an error card.
+  if (loadFailure && !estimate) {
+    return (
+      <LoadFailureCard
+        failure={loadFailure}
+        onRetry={() => {
+          setLoadFailure(null);
+          void load();
+        }}
+      />
+    );
+  }
   if (!estimate) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-surface-muted">
@@ -848,7 +933,15 @@ export default function CustomerView({
   return (
     <div
       className={`min-h-screen bg-surface-muted ${
-        confirmed ? 'pb-8' : requiresTerms ? 'pb-40' : 'pb-28'
+        confirmed
+          ? 'pb-8'
+          : actionError || actionNotice
+            ? requiresTerms
+              ? 'pb-64'
+              : 'pb-52'
+            : requiresTerms
+              ? 'pb-40'
+              : 'pb-28'
       }`}
     >
       {/*
@@ -1052,7 +1145,15 @@ export default function CustomerView({
           </section>
         )}
 
-        {actionError && <p className="mb-2 text-center text-sm text-danger">{actionError}</p>}
+        {/* After confirmation the actions are in the page body (the
+            cancellation card just below), so their errors render here.
+            Before it, the actions are in the fixed bar and so are their
+            messages. */}
+        {confirmed && actionError && (
+          <p role="alert" className="mb-2 text-center text-sm text-danger">
+            {actionError}
+          </p>
+        )}
 
         {/* Cancellation — pending notice, or the request form */}
         {(estimate.cancel_requested_at || canRequestCancel) && (
@@ -1070,6 +1171,21 @@ export default function CustomerView({
       {!confirmed && (
         <div className="fixed inset-x-0 bottom-0 border-t border-border bg-surface-elevated p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <div className="mx-auto flex w-full max-w-lg flex-col gap-2.5">
+            {/*
+              Feedback for the two buttons below, where the customer's
+              thumb already is. Own full-width line, free to wrap: never a
+              sibling of the buttons (AI_GUIDELINES §11).
+            */}
+            {actionError && (
+              <p role="alert" className="break-words text-center text-sm text-danger">
+                {actionError}
+              </p>
+            )}
+            {actionNotice && !actionError && (
+              <p role="status" className="break-words rounded-lg bg-info-tint px-3 py-2 text-center text-sm text-text-primary">
+                {actionNotice}
+              </p>
+            )}
             {/*
               The tick lives WITH the button, not up in the terms card:
               the terms are collapsed by default and can sit a full screen

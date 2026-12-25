@@ -134,6 +134,19 @@ import type { Env } from '../index';
 
 const app = new Hono<{ Bindings: Env; Variables: AuthVariables }>();
 
+/**
+ * Spread into every `orders` update that nulls `confirmed_at`. The
+ * acceptance evidence (migration 56) describes ONE confirmation; once
+ * that confirmation is reversed it would otherwise survive onto a later,
+ * possibly staff-entered one and misattribute it to the customer.
+ */
+const CONFIRMATION_CLEARED = {
+  confirmed_at: null,
+  terms_accepted_at: null,
+  confirmed_ip: null,
+  confirmed_user_agent: null,
+} as const;
+
 /* ------------------------------------------------------------------ */
 /* Validation schemas                                                  */
 /* ------------------------------------------------------------------ */
@@ -2312,7 +2325,7 @@ app.post('/:id/unconfirm', async (c) => {
   // can still revert an order that now has money on it.
   const { error } = await sb
     .from('orders')
-    .update({ status: 'sent', confirmed_at: null })
+    .update({ status: 'sent', ...CONFIRMATION_CLEARED })
     .eq('id', id)
     .eq('status', 'awaiting_payment');
   if (error) return c.json({ error: error.message }, 500);
@@ -2722,7 +2735,7 @@ app.post('/:id/cancel-request/resolve', async (c) => {
     }
     const { error } = await sb
       .from('orders')
-      .update({ ...clearRequest, status: 'sent', confirmed_at: null })
+      .update({ ...clearRequest, status: 'sent', ...CONFIRMATION_CLEARED })
       .eq('id', id)
       .eq('status', 'awaiting_payment');
     if (error) return c.json({ error: error.message }, 500);
@@ -2961,7 +2974,7 @@ app.post('/:id/revert', async (c) => {
   }
 
   const update: Record<string, unknown> = { status: to };
-  if (toIdx < STAGE_ORDER.indexOf('awaiting_payment')) update.confirmed_at = null;
+  if (toIdx < STAGE_ORDER.indexOf('awaiting_payment')) Object.assign(update, CONFIRMATION_CLEARED);
   if (toIdx < STAGE_ORDER.indexOf('sent')) update.sent_at = null;
   // Leaving `installed` un-marks the installation moment. The review
   // request stamp is deliberately kept: a customer who already got the
@@ -2973,6 +2986,7 @@ app.post('/:id/revert', async (c) => {
 
   // Below `ready` the goods are no longer installable — drop the order's
   // installation appointment so no stale visit stays on the calendar.
+  // The customer is NOT emailed: a stage move may be a correction.
   if (toIdx < STAGE_ORDER.indexOf('ready')) {
     await sb.from('appointments').delete().eq('order_id', id);
   }
@@ -3080,14 +3094,20 @@ app.post('/:id/status', async (c) => {
     if (refusal) return c.json(refusal, 400);
   }
 
+  const stamps = stageMetadataUpdate(to, existing);
   const { error } = await sb
     .from('orders')
-    .update({ status: to, ...stageMetadataUpdate(to, existing) })
+    .update({
+      status: to,
+      ...stamps,
+      ...(stamps.confirmed_at === null ? CONFIRMATION_CLEARED : {}),
+    })
     .eq('id', id);
   if (error) return c.json({ error: error.message }, 500);
 
   // Below `ready` the goods are no longer installable — drop the order's
   // installation appointment so no stale visit stays on the calendar.
+  // The customer is NOT emailed: a stage move may be a correction.
   if (STAGE_ORDER.indexOf(to) < STAGE_ORDER.indexOf('ready')) {
     await sb.from('appointments').delete().eq('order_id', id);
   }

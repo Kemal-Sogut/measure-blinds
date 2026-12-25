@@ -1,5 +1,20 @@
 # Engine Features / Feature History
 
+## 2026-12-25 — Deliberate confirm, visit cancellation emails, review-email opt-out
+Branch `fix/customer-page` (audit Plan 6, Tasks 3, 5, 6), web + api, **not deployed; migrations 56 and 57 NOT
+applied**. Both must be applied before the API is deployed: every customer confirm writes the migration 56 columns.
+- **Confirm step:** the customer confirms in a dialog restating the server's total and deposit (`confirmCopy.ts`).
+  The order records `terms_accepted_at`, `confirmed_ip` and `confirmed_user_agent` (migration 56). They are never
+  returned by a public route, and are cleared wherever `confirmed_at` is (`CONFIRMATION_CLEARED` in `orders.ts`).
+- **Removed visits:** `lib/appointmentCancel.ts` emails the customer when an upcoming visit is removed.
+  `DELETE /api/appointments/:id` sends first and answers 502 `code: 'notify_failed'` with nothing deleted if that
+  fails; the app then offers to remove it without emailing (`hooks/useRemoveVisit.ts`, `?notify=0`). Moving an order
+  below `ready` (`/revert`, `/status`) still drops its visit silently, on purpose: the move may be a correction.
+  Reminders and review requests skip soft-deleted customers.
+- **Review requests:** the email carries "Stop these emails" → `/email-preferences/:token` →
+  `POST /public/customer/:token/review-opt-out`, which sets `customers.review_opt_out_at` (migration 57). The page
+  acts only on a tap, never on load, because mail scanners open links.
+
 ## 2026-11-04 — Muted text darker: `--color-text-muted` #8a93a6 → #667085
 Web only, not deployed. The gray used for descriptions, hints and explanations (275 `text-text-muted` uses)
 read too faint: 3.1:1 on white, below WCAG AA. It is now the matching step of the same gray family, #667085:

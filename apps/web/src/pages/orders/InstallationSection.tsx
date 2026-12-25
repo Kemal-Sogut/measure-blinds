@@ -37,9 +37,9 @@ import {
   useCreateAppointment,
   useReproposeAppointment,
   useConfirmAppointment,
-  useDeleteAppointment,
 } from '../../hooks/useCalendar';
 import { useMarkInstalled } from '../../hooks/useOrders';
+import { useRemoveVisit } from '../../hooks/useRemoveVisit';
 import type { OrderStatus } from '../../types';
 
 /** Formats a Date as the API's YYYY-MM-DD. */
@@ -96,7 +96,7 @@ export default function InstallationSection({
   const createMut = useCreateAppointment();
   const reproposeMut = useReproposeAppointment();
   const confirmMut = useConfirmAppointment();
-  const deleteMut = useDeleteAppointment();
+  const removeVisit = useRemoveVisit();
   const installedMut = useMarkInstalled();
 
   // Sheet form state — prefilled from the existing schedule on open.
@@ -170,19 +170,14 @@ export default function InstallationSection({
 
   async function handleDelete() {
     if (!appt) return;
-    const ok = await askConfirm({
+    await removeVisit.remove(appt.id, {
       title: 'Remove the installation time?',
-      message: 'The set installation visit is removed from the calendar.',
-      confirmLabel: 'Remove',
-      tone: 'danger',
+      message:
+        'The set installation visit is removed from the calendar. ' +
+        'If it is still upcoming and they have an email address, the customer is emailed that it is cancelled.',
+      done: 'Installation time removed.',
+      failed: 'Could not remove the time.',
     });
-    if (!ok) return;
-    try {
-      await deleteMut.mutateAsync(appt.id);
-      toast.success('Installation time removed.');
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Could not remove the time.');
-    }
   }
 
   if (orderStatus !== 'ready' && orderStatus !== 'installed') return null;
@@ -262,10 +257,10 @@ export default function InstallationSection({
               </button>
               <button
                 onClick={handleDelete}
-                disabled={deleteMut.isPending}
+                disabled={removeVisit.isPending}
                 className={`${smallBtn} text-danger`}
               >
-                {deleteMut.isPending ? 'Removing…' : 'Delete time'}
+                {removeVisit.isPending ? 'Removing…' : 'Delete time'}
               </button>
             </div>
           )}
