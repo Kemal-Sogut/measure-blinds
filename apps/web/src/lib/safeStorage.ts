@@ -59,3 +59,21 @@ export function safeRemove(key: string, storage: Storage | null = browserStorage
     // Nothing to do: the value simply stays, as if never removed.
   }
 }
+
+/**
+ * Lists every stored key.
+ * @returns The keys, or an empty list when storage is unavailable.
+ */
+export function safeKeys(storage: Storage | null = browserStorage()): string[] {
+  try {
+    if (!storage) return [];
+    const keys: string[] = [];
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i);
+      if (key !== null) keys.push(key);
+    }
+    return keys;
+  } catch {
+    return [];
+  }
+}

@@ -20,6 +20,11 @@
  * Rendering is conditional rather than CSS-hidden, so a closed dialog
  * holds no focusable nodes.
  *
+ * `dismissible={false}` is for the rare question that must be answered
+ * with one of its own buttons because "closing it" has no safe meaning
+ * (restoring unsaved edits). It removes the close button and drag handle
+ * and ignores Escape and the backdrop; leaving the page still works.
+ *
  * Callers that migrate onto this MUST delete their own backdrop,
  * Escape-key and scroll-lock handling — duplicates would double-fire
  * the close handler.
@@ -49,16 +54,20 @@ export default function Modal({
   subtitle,
   footer,
   size = 'md',
+  dismissible = true,
   children,
 }: {
   open: boolean;
-  onClose: () => void;
+  /** Called by every way out except the footer's own buttons; omit only with `dismissible={false}`. */
+  onClose?: () => void;
   title: string;
   subtitle?: string;
   /** Action row; typically two Buttons. Omit for a content-only dialog. */
   footer?: ReactNode;
   /** Desktop width only — the mobile sheet is always full width. */
   size?: keyof typeof SIZES;
+  /** False: only the footer's buttons end the dialog. See the module header. */
+  dismissible?: boolean;
   children: ReactNode;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -70,16 +79,17 @@ export default function Modal({
    * PAGE — with `onClose` in the dependency array that effect tore down
    * and re-ran on each of those renders.
    */
-  const onCloseRef = useRef(onClose);
+  const requestClose = dismissible ? onClose : undefined;
+  const onCloseRef = useRef(requestClose);
   useEffect(() => {
-    onCloseRef.current = onClose;
+    onCloseRef.current = requestClose;
   });
 
   useEffect(() => {
     if (!open) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCloseRef.current();
+      if (e.key === 'Escape') onCloseRef.current?.();
     };
     document.addEventListener('keydown', onKeyDown);
 
@@ -116,7 +126,7 @@ export default function Modal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-text-primary/40 lg:items-center"
-      onClick={onClose}
+      onClick={requestClose}
     >
       <div
         ref={panelRef}
@@ -127,31 +137,35 @@ export default function Modal({
         onClick={(e) => e.stopPropagation()}
         className={`flex max-h-[92dvh] w-full flex-col rounded-t-2xl bg-surface shadow-lg outline-none lg:rounded-2xl ${SIZES[size]}`}
       >
-        <div
-          aria-hidden="true"
-          className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-pill bg-border-input lg:hidden"
-        />
+        {dismissible && (
+          <div
+            aria-hidden="true"
+            className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-pill bg-border-input lg:hidden"
+          />
+        )}
 
         <header className="flex items-start gap-3 px-4 pb-3 pt-4 lg:px-5">
           <div className="min-w-0 flex-1">
             <h2 className="break-words text-17px font-bold text-text-primary">{title}</h2>
             {subtitle && <p className="break-words text-13px text-text-muted">{subtitle}</p>}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="-mr-2 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-surface-sunken"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path
-                d="M18 6L6 18M6 6l12 12"
-                stroke="currentColor"
-                strokeWidth="1.9"
-                strokeLinecap="round"
-              />
-            </svg>
-          </button>
+          {dismissible && (
+            <button
+              type="button"
+              onClick={requestClose}
+              aria-label="Close"
+              className="-mr-2 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-surface-sunken"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M18 6L6 18M6 6l12 12"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </button>
+          )}
         </header>
 
         <div

@@ -129,6 +129,18 @@ export function serverFieldsOf(li: LineItem, pricesFrozen: boolean): ServerItemF
 }
 
 /**
+ * {@link serverFieldsOf} for a whole order, keyed by item `uid` — the
+ * lookup {@link applyServerFields} takes. Rows without a uid are skipped:
+ * nothing on screen could be matched to them.
+ *
+ * @param items The order's stored line items.
+ * @param pricesFrozen The order's `holdsPriceLock(status)`.
+ */
+export function serverFieldsByUid(items: LineItem[], pricesFrozen: boolean): Map<string, ServerItemFields> {
+  return new Map(items.filter((li) => li.uid).map((li) => [li.uid, serverFieldsOf(li, pricesFrozen)]));
+}
+
+/**
  * The three adjustment fields of a persisted item, as draft strings.
  *
  * An item is overridden exactly when `base_unit_price` is set, and the
