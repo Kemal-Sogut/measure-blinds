@@ -85,7 +85,9 @@ function isStoredDraft(value: unknown): value is StoredOrderDraft {
     typeof v.orderDate === 'string' &&
     typeof v.title === 'string' &&
     typeof v.discountValue === 'string' &&
-    Array.isArray(v.items)
+    Array.isArray(v.items) &&
+    // An item without its add-on list would crash the editor on restore.
+    v.items.every((item) => Array.isArray((item as { addons?: unknown } | null)?.addons))
   );
 }
 
@@ -128,11 +130,11 @@ export function loadDraft(
 
 /** Gives every item and add-on a key unique in this page load; see REACT KEYS above. */
 function withFreshKeys(items: ItemDraft[]): ItemDraft[] {
-  return items.map((item) =>
-    item.item_type === 'blind'
-      ? { ...item, key: nextKey(), addons: item.addons.map((a) => ({ ...a, key: nextKey() })) }
-      : { ...item, key: nextKey() }
-  );
+  return items.map((item) => ({
+    ...item,
+    key: nextKey(),
+    addons: item.addons.map((a) => ({ ...a, key: nextKey() })),
+  }));
 }
 
 /** Removes the draft for one order. */

@@ -102,10 +102,12 @@ async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: numbe
  * Turns a non-2xx response into an `ApiError`, signing the session out
  * first when the Worker says it is not valid (401) or not staff (403).
  *
- * The sign-out is local (`scope: 'local'`): it clears this browser's
- * session without a network call, `useAuth` hears the change, and
- * `ProtectedRoute` sends the user to the login page — instead of every
- * screen showing "Invalid or expired token" with no way forward.
+ * `scope: 'local'` ends only this device's session, not the user's other
+ * ones. It asks Supabase to revoke the session first; if Supabase cannot
+ * be reached the session stays and the next rejected request tries again.
+ * Once it is gone `useAuth` hears the change and `ProtectedRoute` sends the
+ * user to the login page, instead of every screen showing "Invalid or
+ * expired token" with no way forward.
  */
 async function failure(response: Response, fallback: string): Promise<ApiError> {
   const body = (await response.json().catch(() => ({ error: fallback }))) as { error?: string; code?: string };

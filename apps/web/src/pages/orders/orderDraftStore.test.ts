@@ -17,7 +17,7 @@ import {
   type StoredOrderDraft,
 } from './orderDraftStore';
 import { nextKey } from './draftKeys';
-import { newBlindDraft } from './lineItemDrafts';
+import { newBlindDraft, type ItemDraft } from './lineItemDrafts';
 import { safeKeys } from '../../lib/safeStorage';
 
 function memoryStorage(): Storage {
@@ -79,7 +79,18 @@ describe('orderDraftStore', () => {
     expect(loadDraft('order-1', NOW, s)).toBeNull();
     s.setItem('orderDraft:v1:order-1', JSON.stringify({ savedAt: NOW, items: 'nope' }));
     expect(loadDraft('order-1', NOW, s)).toBeNull();
+    s.setItem('orderDraft:v1:order-1', JSON.stringify({ ...draft(), items: [{ key: 'd1', title: 'no add-on list' }] }));
+    expect(loadDraft('order-1', NOW, s)).toBeNull();
     expect(s.length).toBe(0);
+  });
+
+  it('re-keys the add-ons of a custom item too', () => {
+    const s = memoryStorage();
+    const custom = { key: 'd1', item_type: 'custom', title: 'Repair', addons: [{ key: 'd1', label: 'Bracket', price: '5' }] };
+    saveDraft('order-1', draft({ items: [custom as unknown as ItemDraft] }), s);
+    const [restored] = loadDraft('order-1', NOW, s)!.items;
+    expect(restored.addons[0].key).not.toBe('d1');
+    expect(restored.addons[0].key).not.toBe(restored.key);
   });
 
   it('gives restored items and add-ons fresh keys, so they cannot clash with new ones', () => {
