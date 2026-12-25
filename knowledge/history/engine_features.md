@@ -9,8 +9,8 @@ applied**. Both must be applied before the API is deployed: every customer confi
 - **Removed visits:** `lib/appointmentCancel.ts` emails the customer when an upcoming visit is removed.
   `DELETE /api/appointments/:id` sends first and answers 502 `code: 'notify_failed'` with nothing deleted if that
   fails; the app then offers to remove it without emailing (`hooks/useRemoveVisit.ts`, `?notify=0`). Moving an order
-  below `ready` (`/revert`, `/status`) also sends the notice, best effort: a failed send is written to the order's
-  trail. Reminders and review requests skip soft-deleted customers.
+  below `ready` (`/revert`, `/status`) still drops its visit silently, on purpose: the move may be a correction.
+  Reminders and review requests skip soft-deleted customers.
 - **Review requests:** the email carries "Stop these emails" → `/email-preferences/:token` →
   `POST /public/customer/:token/review-opt-out`, which sets `customers.review_opt_out_at` (migration 57). The page
   acts only on a tap, never on load, because mail scanners open links.

@@ -6,10 +6,12 @@
  *
  * Removing an appointment used to be silent: the customer kept an email
  * that said "you're all set", their link turned into "Appointment not
- * found", and nothing told them not to wait at home. A visit is removed
- * through three doors — the appointment's own DELETE route, and an order
- * being moved back below `ready` by `/revert` or `/status` — so the
- * announcement lives here, in `lib/`, and all three call it.
+ * found", and nothing told them not to wait at home. The appointment's
+ * own DELETE route now calls this module.
+ *
+ * An order moved back below `ready` (`/revert`, `/status`) also drops its
+ * visit but deliberately sends NOTHING (owner's decision, 2026-12-25): the
+ * move may be a misclick, and staff get no warning that it would email.
  *
  * WHEN it is sent ({@link shouldAnnounceCancellation}): only for a visit
  * that is today or later, that the customer has been told about
@@ -17,12 +19,9 @@
  * customer with an email address. A past visit, a soft-deleted customer
  * and a customer with no email are skipped.
  *
- * ORDERING. The appointment route sends first and deletes only after the
- * send succeeds (AI_GUIDELINES §2, email-then-persist): a visit is not
- * removed while the customer still believes in it. The order routes call
- * {@link cancelOrderVisit}, which is best effort — a stage change must
- * not fail because an email bounced — and records a failed send on the
- * order's activity trail so staff can phone instead.
+ * ORDERING. The route sends first and deletes only after the send
+ * succeeds (AI_GUIDELINES §2, email-then-persist): a visit is not removed
+ * while the customer still believes in it.
  *
  * This module holds its own template rather than adding to `email.ts`,
  * which is already past the 800-line guideline; it reuses that file's
@@ -149,37 +148,4 @@ export async function announceVisitCancelled(
     }),
   });
   return 'sent';
-}
-
-/**
- * Removes an order's installation visit because the order moved back
- * below `ready`, telling the customer first when that is called for.
- *
- * Best effort by design (see the module header): never throws. A failed
- * send is written to the order's activity trail and the visit is removed
- * regardless, because the goods are no longer installable either way.
- */
-export async function cancelOrderVisit(env: CancelEnv, sb: SupabaseClient, orderId: string): Promise<void> {
-  try {
-    const { data } = await sb
-      .from('appointments')
-      .select('kind, appointment_date, appointment_time, status, customer:customers(*), order:orders(order_number)')
-      .eq('order_id', orderId)
-      .maybeSingle();
-    if (data) {
-      try {
-        await announceVisitCancelled(env, sb, data as unknown as CancellableVisit);
-      } catch (e) {
-        await sb.from('order_logs').insert({
-          order_id: orderId,
-          message:
-            'The installation visit was removed, but the customer could NOT be emailed about it ' +
-            `(${e instanceof Error ? e.message : 'send failed'}) — please contact them.`,
-        });
-      }
-    }
-    await sb.from('appointments').delete().eq('order_id', orderId);
-  } catch (e) {
-    console.error(`cancelOrderVisit(${orderId}) failed:`, e);
-  }
 }
