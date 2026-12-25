@@ -551,6 +551,10 @@ export default function CustomerView({
   const [editOpen, setEditOpen] = useState(false);
   const [editBusy, setEditBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  // A neutral heads-up shown in the action bar, after a confirm the
+  // customer must follow up on: the estimate was just updated, or the
+  // confirm went through but this page could not refresh.
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   /**
    * (Re)loads the public payload. Called on mount and after every
@@ -639,10 +643,12 @@ export default function CustomerView({
    * POSTs the one-shot confirm. Success and 409 ("already confirmed")
    * are treated identically — both mean the confirmation exists, so the
    * page simply re-reads the server's version of the truth and the
-   * reload flips it into the confirmed layout. (A 409 for a stale version
-   * — staff sent an update after this page loaded — takes the same
-   * reload, which brings up the new version for the customer to review
-   * before confirming again.) There is no success
+   * reload flips it into the confirmed layout. A 409 with
+   * `code: 'stale_version'` — staff sent an update after this page loaded
+   * — takes the same reload and then shows a notice in the action bar,
+   * because the new version must be reviewed before confirming again. A
+   * reload that fails also leaves a notice, so the tap never looks like
+   * it did nothing. There is no success
    * banner: the payment instructions now occupy that slot, which is
    * what the customer needs next.
    */
@@ -652,6 +658,7 @@ export default function CustomerView({
     if (estimate?.terms && !termsAccepted) return;
     setConfirming(true);
     setActionError(null);
+    setActionNotice(null);
     try {
       // The version on screen: a send that landed since this page loaded makes the confirm 409.
       const res = await fetch(`${API_URL}/public/estimate/${token}/confirm`, {
@@ -659,11 +666,29 @@ export default function CustomerView({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ rev_no: estimate?.revision?.rev_no }),
       });
-      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      const body = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;
       const closed = maintenanceMessage(res, body);
       if (closed) return setMaintenance(closed);
       if (res.ok || res.status === 409) {
-        await load();
+        const refreshed = await load();
+        // A 409 with this code is NOT "already confirmed": staff sent a
+        // newer version while this page was open. The reload above has
+        // just swapped it in, so say so — otherwise the tap looks like it
+        // did nothing, or worse, like it worked.
+        const stale = res.status === 409 && body?.code === 'stale_version';
+        if (stale && refreshed) {
+          setActionNotice(
+            body?.error ?? 'This estimate was just updated. Please review the latest version before confirming.'
+          );
+        } else if (!refreshed) {
+          // The answer arrived but the re-read did not, so the old page is
+          // still on screen with its Confirm button.
+          setActionNotice(
+            stale
+              ? 'This estimate was just updated, but the new version could not be loaded. Please reload this page.'
+              : 'Your estimate is confirmed, but this page could not refresh. Please reload it to see the next step.'
+          );
+        }
         // Confirm is tapped from the fixed bar at the bottom of the page,
         // so the customer is scrolled down; the confirmed layout puts the
         // payment instructions and tracker up top. Return them there so
@@ -882,7 +907,15 @@ export default function CustomerView({
   return (
     <div
       className={`min-h-screen bg-surface-muted ${
-        confirmed ? 'pb-8' : requiresTerms ? 'pb-40' : 'pb-28'
+        confirmed
+          ? 'pb-8'
+          : actionError || actionNotice
+            ? requiresTerms
+              ? 'pb-64'
+              : 'pb-52'
+            : requiresTerms
+              ? 'pb-40'
+              : 'pb-28'
       }`}
     >
       {/*
@@ -1086,7 +1119,15 @@ export default function CustomerView({
           </section>
         )}
 
-        {actionError && <p className="mb-2 text-center text-sm text-danger">{actionError}</p>}
+        {/* After confirmation the actions are in the page body (the
+            cancellation card just below), so their errors render here.
+            Before it, the actions are in the fixed bar and so are their
+            messages. */}
+        {confirmed && actionError && (
+          <p role="alert" className="mb-2 text-center text-sm text-danger">
+            {actionError}
+          </p>
+        )}
 
         {/* Cancellation — pending notice, or the request form */}
         {(estimate.cancel_requested_at || canRequestCancel) && (
@@ -1104,6 +1145,21 @@ export default function CustomerView({
       {!confirmed && (
         <div className="fixed inset-x-0 bottom-0 border-t border-border bg-surface-elevated p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <div className="mx-auto flex w-full max-w-lg flex-col gap-2.5">
+            {/*
+              Feedback for the two buttons below, where the customer's
+              thumb already is. Own full-width line, free to wrap: never a
+              sibling of the buttons (AI_GUIDELINES §11).
+            */}
+            {actionError && (
+              <p role="alert" className="break-words text-center text-sm text-danger">
+                {actionError}
+              </p>
+            )}
+            {actionNotice && !actionError && (
+              <p role="status" className="break-words rounded-lg bg-info-tint px-3 py-2 text-center text-sm text-text-primary">
+                {actionNotice}
+              </p>
+            )}
             {/*
               The tick lives WITH the button, not up in the terms card:
               the terms are collapsed by default and can sit a full screen

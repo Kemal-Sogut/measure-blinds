@@ -345,7 +345,11 @@ app.post('/estimate/:token/confirm', async (c) => {
   const shown = shownRevNo(await c.req.json().catch(() => null));
   const acceptance = await resolveAcceptance(sb, order);
   if ('error' in acceptance) return c.json({ error: 'Something went wrong. Please try again.' }, 500);
-  if (isStaleConfirm(shown, acceptance)) return c.json({ error: STALE_CONFIRM_ERROR }, 409);
+  // `code` lets the page tell this 409 ("a newer version exists — look
+  // again") apart from "already confirmed", which it treats as success.
+  if (isStaleConfirm(shown, acceptance)) {
+    return c.json({ error: STALE_CONFIRM_ERROR, code: 'stale_version' }, 409);
+  }
 
   // Guard the transition at the DB level too: only a 'sent' row updates,
   // so two racing confirms produce exactly one winner.

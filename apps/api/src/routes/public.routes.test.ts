@@ -1174,9 +1174,11 @@ describe('estimate revisions on the public page', () => {
     db.order = orderWith(160, 113);
     const res = await postJson(`/estimate/${TOKEN}/confirm`, { rev_no: 1 });
     expect(res.status).toBe(409);
-    expect(((await res.json()) as Payload).error).toBe(
+    const body = (await res.json()) as { error: string; code?: string };
+    expect(body.error).toBe(
       'This estimate was just updated. Please review the latest version before confirming.'
     );
+    expect(body.code).toBe('stale_version');
     expect(db.updated).toBe(false);
     expect(db.logs).toEqual([]);
     expect(db.notifications).toEqual([]);
