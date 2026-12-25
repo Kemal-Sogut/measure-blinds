@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 Blinds Nisa. All rights reserved.
+#
+# Nightly backup of the production database to Cloudflare R2.
+#
+# pg_dump streams straight into gzip and then into `age`, which encrypts
+# to a PUBLIC key; the matching private key exists only with the owner.
+# Nothing unencrypted is written to disk, and nothing but the encrypted
+# file leaves the runner. That matters twice over here: the dump contains
+# customers' names, addresses and emails plus the auth schema, and this
+# repository is public, so this job's logs are public.
+#
+# RULES FOR EDITING THIS FILE: never `echo` a secret, never add `set -x`,
+# never upload the dump as a workflow artifact (artifacts of a public
+# repository can be downloaded by any signed-in GitHub user).
+#
+# The database holds only the ADDRESS of the company logo; the image file
+# itself lives in Supabase Storage and is not part of this backup.
+#
+# The PostgreSQL client must be at least the server's major version
+# (17 at the time of writing; `select version()` shows it).
+#
+# GitHub disables scheduled workflows in a repository with no activity
+# for 60 days. If that ever happens it emails the owner; re-enable it
+# from the Actions tab.
+
+name: Nightly database backup
+
+on:
+  schedule:
+    - cron: '30 7 * * *' # 07:30 UTC — the small hours in Toronto
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: database-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check that every secret is set
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          missing=0
+          for name in SUPABASE_DB_URL BACKUP_AGE_RECIPIENT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_ENDPOINT R2_BUCKET; do
+            if [ -z "${!name}" ]; then
+              echo "Missing repository secret: ${name}" >&2
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Install the PostgreSQL 17 client and age
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common age
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+
+      - name: Dump, encrypt, upload
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          # Newer AWS clients add upload checksums that R2 may not accept.
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          set -euo pipefail
+          STAMP="$(date -u +%Y-%m-%dT%H%MZ)"
+          FILE="blinds-nisa-${STAMP}.sql.gz.age"
+
+          /usr/lib/postgresql/17/bin/pg_dump "$SUPABASE_DB_URL" \
+              --no-owner --no-privileges \
+              --schema=public --schema=auth --schema=storage \
+            | gzip -9 \
+            | age --recipient "$BACKUP_AGE_RECIPIENT" --output "$FILE"
+
+          # A dump of this database is hundreds of kilobytes compressed.
+          # A tiny file means pg_dump produced nothing useful.
+          SIZE="$(stat -c%s "$FILE")"
+          if [ "$SIZE" -lt 20000 ]; then
+            echo "Backup file is only ${SIZE} bytes, refusing to upload it." >&2
+            exit 1
+          fi
+
+          aws s3 cp "$FILE" "s3://${R2_BUCKET}/${FILE}" \
+            --endpoint-url "$R2_ENDPOINT" --region auto --only-show-errors
+          echo "Uploaded ${FILE} (${SIZE} bytes)."
