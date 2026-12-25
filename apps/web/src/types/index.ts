@@ -283,6 +283,12 @@ export interface OrderLog {
    * must render as staff rather than crash or mis-colour.
    */
   source?: 'staff' | 'customer';
+  /**
+   * Email of the staff member who caused the entry. Empty for customer
+   * and system entries and for rows written before this was recorded;
+   * optional on the wire for the same deploy-order reason as `source`.
+   */
+  actor_email?: string;
 }
 
 /**

@@ -1680,7 +1680,7 @@ app.get('/:id/logs', async (c) => {
   const sb = createSupabaseAdmin(c.env);
   const { data, error } = await sb
     .from('order_logs')
-    .select('id, order_id, message, created_at')
+    .select('id, order_id, message, created_at, source, actor_email')
     .eq('order_id', c.req.param('id'))
     .order('created_at', { ascending: false })
     .limit(200);

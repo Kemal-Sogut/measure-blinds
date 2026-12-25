@@ -549,8 +549,9 @@ describe('POST /api/customers/:id/send-estimates', () => {
         order_id: O1,
         message: 'Estimate emailed to ada@example.com (1 of 1 in one send).',
         source: 'staff',
+        actor_email: '',
       },
-      { order_id: O1, message: 'Item prices locked at send.', source: 'staff' },
+      { order_id: O1, message: 'Item prices locked at send.', source: 'staff', actor_email: '' },
     ]);
   });
 
@@ -569,6 +570,7 @@ describe('POST /api/customers/:id/send-estimates', () => {
         order_id: O1,
         message: 'Estimate emailed to ada@example.com (1 of 1 in one send).',
         source: 'staff',
+        actor_email: '',
       },
     ]);
   });
