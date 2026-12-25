@@ -18,7 +18,9 @@ conflict dialog).
 
 **Plan 3 (payments & e-Transfer integrity) is DEPLOYED 2026-11-25 (PR #80): API Worker `ecd97da4`, web auto-deployed on merge.** See `knowledge/history/bug_fixes.md` 2026-11-25 for the behaviour and known limits. The new Gmail script is installed (2026-11-25; Script Properties `SECRET_KEY` + `SHOP_ADDRESS` set, `selfTest` and a real-deposit check passed, 5-minute trigger). **Plan 3b (duplicate guard, PR #81) is also DEPLOYED 2026-11-25: API `fe50a587`, web `35159321`.**
 
-**Plan 4 (Toronto dates) is DEPLOYED 2026-11-30 (PR #83): API Worker `67e66728`; no web change, no migration.** Every "today" the API computes is the Toronto calendar date (`torontoDateISO()`), enforced by `lib/torontoToday.test.ts`. See `knowledge/history/bug_fixes.md` 2026-11-30. Next: Plan 5 (public surface).
+**Plan 4 (Toronto dates) is DEPLOYED 2026-11-30 (PR #83): API Worker `67e66728`; no web change, no migration.** Every "today" the API computes is the Toronto calendar date (`torontoDateISO()`), enforced by `lib/torontoToday.test.ts`. See `knowledge/history/bug_fixes.md` 2026-11-30.
+
+**Plan 5 (public surface) is DEPLOYED (PR #86): web auto-deployed on merge, API Worker `0c55e9d4` deployed 2026-12-02 (the 2026-11-30 API deploy came from a stale checkout; see bug_fixes); no migration. Turnstile is ON for the website lead form** (`TURNSTILE_SECRET` set, embed carries `data-sitekey`). Leads never write to a matched customer; `/public` and `/intake` have their own rate-limit bindings and body caps; drafts are never served on `/public` (staff preview via `GET /api/orders/preview/:token`); a customer change replaces the order's public token; public routes return a generic error. See `knowledge/history/bug_fixes.md` 2026-11-30 (public routes). Next: Plan 6 (customer page).
 
 **Also on this branch (commit `45c82de`):** Settings → Display → **Text size** (per device; Default / Large / Extra
 large). All `text-[Npx]` classes became scaled `text-Npx` tokens. Never add a new `text-[Npx]`; see systemPatterns
@@ -28,7 +30,7 @@ large). All `text-[Npx]` classes became scaled `text-Npx` tokens. Never add a ne
 not deployed), web + api + MIGRATION 52 APPLIED BY HAND 2026-11-04, MIGRATION 53 WRITTEN, NOT APPLIED:** the website
 "Free Estimate" form gets its backend. `POST /intake/lead`
 (public, rate-limited, honeypot + fill-time, optional Turnstile) stores a `leads` row and links it to the customer
-with the same email (filling only blank fields) or creates one; adds a `lead_received` Notifications row and emails
+with the same email (never writing to it, since Plan 5) or creates one; adds a `lead_received` Notifications row and emails
 `company_settings.email`. Staff work leads on `/leads` (sidebar dot + count): New / Handled like the Inbox, row icons for Propose visit
 (emails a thank-you + a proposed estimate time, books a `proposed` estimate visit, marks the lead handled), Handled
 and Delete; the Inbox list has the same Handled / Delete icons. The WordPress snippet is in

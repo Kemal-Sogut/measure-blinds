@@ -17,7 +17,9 @@ back alone while this web is live (every save would 400 on `expected_version`).
 
 **Payments & e-Transfer integrity (audit remediation Plan 3), DEPLOYED 2026-11-25 (PR #80; API `ecd97da4`, web auto-deployed):** unconfirm is refused while a payment exists; one payment per submit (`client_key`) and per e-Transfer (guarded claim, `lib/etransferClaim.ts`); the webhook stores the e-Transfer row first and requires the Gmail message id; deleting a payment returns its e-Transfer to pending (`lib/paymentDelete.ts`). The new Gmail script is installed (2026-11-25; Script Properties `SECRET_KEY` + `SHOP_ADDRESS` set, `selfTest` and a real-deposit check passed, 5-minute trigger). **Plan 3b (e-Transfer / hand-entered duplicate guard) DEPLOYED 2026-11-25 (PR #81; API `fe50a587`, web `35159321`):** a same-amount payment dated within 3 days that came in the other way is held (webhook) or asked about (hand entry, applying a pending transfer). See `knowledge/history/bug_fixes.md` 2026-11-25 (both entries).
 
-**Toronto dates (audit remediation Plan 4), DEPLOYED 2026-11-30 (PR #83; API `67e66728`, no web change, no migration):** default order and payment dates, estimate expiry (per-read check and daily cron), the customer-link visibility check, sendable estimates and warranty dates all use the Toronto calendar date. A source-scanning test fails the build if the UTC "today" pattern returns. Next: Plan 5 (public surface). See `knowledge/history/bug_fixes.md` 2026-11-30.
+**Toronto dates (audit remediation Plan 4), DEPLOYED 2026-11-30 (PR #83; API `67e66728`, no web change, no migration):** default order and payment dates, estimate expiry (per-read check and daily cron), the customer-link visibility check, sendable estimates and warranty dates all use the Toronto calendar date. A source-scanning test fails the build if the UTC "today" pattern returns. See `knowledge/history/bug_fixes.md` 2026-11-30.
+
+**Public surface (audit remediation Plan 5), DEPLOYED (PR #86; web auto-deployed 2026-11-30, API `0c55e9d4` 2026-12-02, no migration):** website leads link to an email-matched customer without writing to it; `PUBLIC_LIMITER` / `INTAKE_LIMITER` rate-limit bindings with separate budgets, plus 413 body caps; `/public/estimate/:token` 404s a draft and the staff preview uses `GET /api/orders/preview/:token`; changing an order's customer replaces its public token; public routes log errors and return a generic message. Turnstile is on for the lead form. Next: Plan 6 (customer page). See `knowledge/history/bug_fixes.md` 2026-11-30.
 
 **Text size setting (Settings → Display, per device; commit `45c82de` on `feat/website-lead-form`, not
 deployed):** Default / Large / Extra large scale every font via `--font-scale`; see engine_features 2026-11-04.
@@ -325,7 +327,7 @@ Table `notifications`, migration 43. No read/unread state. Website leads add `le
 
 **Website leads (branch `feat/website-lead-form`, migration 52 applied by hand, migration 53 not applied, not
 deployed):** the embeddable Free Estimate form (`apps/web/public/embed/lead-form.js`) posts to `POST /intake/lead`;
-each lead is linked to the email-matched customer (blank fields filled, nothing overwritten) or creates one; staff
+each lead is linked to the email-matched customer (which is never written to, since Plan 5) or creates one; staff
 alert row + shop email; `/leads` page with New / Handled / All filters and a sidebar count. Row icons: Propose visit
 (thank-you email with a proposed in-home estimate time → `proposed` estimate appointment → lead handled), Handled,
 Delete. The Inbox list has the same Handled / Delete icons.

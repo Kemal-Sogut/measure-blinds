@@ -26,7 +26,8 @@
 | Enum-like DB values are parsed, not cast | `price_basis` goes through `isPriceBasis` (`PRICE_BASES` in both `blindTypes/base.ts` twins) at every read: the Worker refuses the save, documents leave the leg off, the preview shows no price. A cast would have priced an unknown basis as NaN |
 | Per-option price basis | How a hardware option is charged (per m / m2 / unit / panel) lives on the catalog ROW, not in the formula; one function interprets it |
 | Catalog scoping join tables | Which hardware slots a blind type uses is DATA (`<catalog>_blind_types`), not a code constant — the shop switches a slot off per type from Settings without a deploy |
-| UUID public tokens | Unguessable tokens for customer view URLs — no auth required, token acts as capability |
+| UUID public tokens | Unguessable tokens for customer view URLs — no auth required, token acts as capability; a token is replaced when the order's customer changes, and a `draft` is never served on `/public` — staff preview through `GET /api/orders/preview/:token` (one builder, `lib/publicEstimate.ts`) |
+| Public route limits | `/public` and `/intake` each have their own rate-limit binding (`PUBLIC_LIMITER`, `INTAKE_LIMITER`; in-memory fallback locally) and a 32 KB body cap (`/api` 4 MB). Internal failures go through `publicFailure` (`lib/publicErrors.ts`): logged, generic text to the caller |
 | No anon RLS on estimates | Public estimate view served only by the Worker (service role, single-row lookup by token); anon key grants zero data access, preventing enumeration |
 | DB-enforced order_number uniqueness | Count-based generation can race under concurrent saves; UNIQUE index + Worker retry makes duplicates impossible |
 | Session-sourced API tokens | `apiFetch` asks supabase-js for the current token per request (auto-refresh); tokens are never manually persisted |
