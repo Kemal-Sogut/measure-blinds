@@ -22,7 +22,9 @@ conflict dialog).
 
 **Plan 5 (public surface) is DEPLOYED (PR #86): web auto-deployed on merge, API Worker `0c55e9d4` deployed 2026-12-02 (the 2026-11-30 API deploy came from a stale checkout; see bug_fixes); no migration. Turnstile is ON for the website lead form** (`TURNSTILE_SECRET` set, embed carries `data-sitekey`). Leads never write to a matched customer; `/public` and `/intake` have their own rate-limit bindings and body caps; drafts are never served on `/public` (staff preview via `GET /api/orders/preview/:token`); a customer change replaces the order's public token; public routes return a generic error. See `knowledge/history/bug_fixes.md` 2026-11-30 (public routes).
 
-**Plan 6 (customer page) is DEPLOYED: PR #88 (merged 2026-12-25; web auto-deployed on merge, API Worker `08ba650b` deployed the same day from `origin/main` `f93d9cc`); migrations 56 (`confirm_evidence`) and 57 (`review_opt_out`) applied.** See `knowledge/history/` 2026-12-25 (both files). Next: Plan 7 (staff app).
+**Plan 6 (customer page) is DEPLOYED: PR #88 (merged 2026-12-25; web auto-deployed on merge, API Worker `08ba650b` deployed the same day from `origin/main` `f93d9cc`); migrations 56 (`confirm_evidence`) and 57 (`review_opt_out`) applied.** See `knowledge/history/` 2026-12-25 (both files).
+
+**Plan 7 (staff app) is BUILT on `feat/staff-app`, NOT merged or deployed; migration 58 (`customer_phone_digits`) is written, NOT applied.** Ship order: apply 58, deploy the API, then merge (the web auto-deploys on merge). See `knowledge/history/` 2026-12-25 (both files). Next: Plan 8 (hardening).
 
 **Also on this branch (commit `45c82de`):** Settings → Display → **Text size** (per device; Default / Large / Extra
 large). All `text-[Npx]` classes became scaled `text-Npx` tokens. Never add a new `text-[Npx]`; see systemPatterns

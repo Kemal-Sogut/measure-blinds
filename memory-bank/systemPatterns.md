@@ -152,6 +152,11 @@ not, because an edit request is not time-critical and the order page already sho
 The STAFF-side colour is load-bearing: the cancellation banner is red because it must be
 answered before anything else proceeds, and the edit-request card is amber precisely so that
 distinction survives. Two red cards would flatten it.
+- **Request actor:** `index.ts` wraps `/api/*` in `runAsActor` (`AsyncLocalStorage`); `logOrderEvent` reads it, so no
+  call site passes the user. Customer, cron and webhook entries have no actor.
+- **On-device order drafts:** `orderDraftStore.ts`. Only a save, Discard, a deliberate sign-out or 7 days remove one;
+  an ended session must not. `baseVersion` keeps the save-conflict check honest after a restore.
+- **Bookings are refused before any email** (`refuseBooking` in `lib/visitClash.ts`, shared by appointments and leads).
 - **Removing a visit is announced:** `lib/appointmentCancel.ts` emails the customer first (the appointment
   route refuses to delete if the send fails). Order stage changes drop the visit WITHOUT an email, on purpose.
 

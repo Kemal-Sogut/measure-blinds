@@ -1,5 +1,21 @@
 # Engine Features / Feature History
 
+## 2026-12-25 — Unsaved order edits recovered; who did what; overlap question; list-limit notice
+Branch `feat/staff-app` (audit Plan 7, Tasks 2, 3, 4 and part of 6), web + api, **not deployed**.
+- **Unsaved edits** (`pages/orders/orderDraftStore.ts`, `RestoreDraftDialog.tsx`): while an order has unsaved edits
+  they are copied to `localStorage` 0.8 s after the last change and again just before a save, and offered back when the
+  order is reopened. Owner's decisions: only the Discard button deletes the copy (the dialog has no X and ignores
+  Escape and the backdrop, `Modal dismissible={false}`), and an expired or rejected session keeps it. It goes on a
+  successful save, Discard, order deletion, deliberate sign-out, or after 7 days (swept at app start). Restoring sends
+  the version the edits were made against, so a newer save is not silently overwritten. Restored items get fresh React
+  keys: `nextKey()` restarts on every page load and would otherwise hand out duplicates. All not-yet-saved orders share
+  one copy, so the dialog names the customer. An item sheet still open is not in the copy until applied.
+- **Activity log names the staff member** (`lib/requestActor.ts`, `order_logs.actor_email`): new entries only.
+- **Overlapping visits:** booking into an hour that already has a visit answers 409 `slot_taken`; the app asks "Book
+  anyway?" and re-sends with `force: true` (`lib/visitClash.ts`, web `lib/overlapConfirm.ts`). Calendar, order page, Leads.
+- **List limit notice** when the customer or order list is at its 100 rows (`lib/listCap.ts`).
+- **Verified** in a harness running the real app with `fetch` stubbed, at 375, 768 and 1280 px.
+
 ## 2026-12-25 — Deliberate confirm, visit cancellation emails, review-email opt-out
 Audit Plan 6, Tasks 3, 5, 6; web + api. **DEPLOYED**: PR #88 (merged 2026-12-25; web auto-deployed on merge, API Worker `08ba650b` deployed the same day from `origin/main` `f93d9cc`).
 Migrations 56 and 57 were applied by the owner first; every customer confirm writes the migration 56 columns.
