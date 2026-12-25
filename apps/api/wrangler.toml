@@ -15,7 +15,6 @@ compatibility_flags = ["nodejs_compat"]
 crons = ["0 6 * * *", "0 14 * * *", "* * * * *"]
 
 [vars]
-ENVIRONMENT = "development"
 TITAN_IMAP_HOST = "imap.titan.email"
 TITAN_IMAP_PORT = "993"
 

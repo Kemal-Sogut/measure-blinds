@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 Blinds Nisa. All rights reserved.
+#
+# Runs on every pull request and on every push to main: the same checks
+# AI_GUIDELINES.md §9 asks for locally (type check, both test suites, the
+# web linter), plus a production build and a dependency audit. Nothing
+# here deploys and nothing here uses a secret, so it is safe for pull
+# requests from forks of this public repository. Actions are pinned to a
+# commit, so a moved tag cannot change what runs.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Installs the pnpm version named by "packageManager" in package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check (api + web)
+        run: pnpm check
+
+      - name: API tests
+        run: pnpm --filter api test
+
+      - name: Web tests
+        run: pnpm --filter web test
+
+      - name: Web lint
+        run: pnpm --filter web lint
+
+      - name: Web production build
+        run: pnpm --filter web build
+
+      # "critical", not "high": two high advisories (zod, react-router) are
+      # fixed only in a new major version. Why this app is not exposed is
+      # recorded in memory-bank/techContext.md. Go back to "high" after
+      # those upgrades.
+      - name: Audit runtime dependencies
+        run: pnpm audit --prod --audit-level critical

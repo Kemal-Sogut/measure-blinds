@@ -1,5 +1,19 @@
 # Engine Features / Feature History
 
+## 2026-12-25 — Browser security headers, automatic checks, nightly backup, safer deploys
+Branch `feat/hardening` (audit Plan 8, Tasks 1 and 3-7), **not merged or deployed; the backup needs the owner's setup**.
+- **Headers** (`apps/web/public/_headers`): framing refused, nosniff, referrer and permissions policies, `noindex`
+  on every page, and a Content Security Policy that is REPORT-ONLY until the deployed app has been walked through
+  with a clean console. `robots.txt` deliberately allows crawling, because a blocked crawler never sees `noindex`.
+- **CI** (`.github/workflows/ci.yml`): type check, both test suites, lint, build and audit on every PR and on `main`.
+- **Backup** (`.github/workflows/backup.yml`): nightly `pg_dump`, encrypted with `age`, stored in Cloudflare R2
+  (owner chose this over Supabase Pro). It needs six repository secrets and fails naming any that is missing.
+- **Deploy preflight** (`scripts/deploy.mjs`): clean tree, not behind `origin/main`, pushed, all checks green. A pushed
+  feature branch may deploy the API, since the API ships before its PR merges; the web must be `origin/main`.
+- **Packages** raised within their majors; accepted advisories are in `memory-bank/techContext.md`.
+- **Verified** locally with `wrangler dev`: headers present on `/`, customer links, order routes and the embed script.
+  NOT verified: the deploy preflight has not been run, and neither workflow has run on GitHub yet.
+
 ## 2026-12-25 — Back chevron follows browser history; Orders is the home screen
 Branch `feat/back-history-orders-home`, web only, not deployed.
 - **Back:** the `PageHeader` chevron does what the browser's Back does (`lib/backNavigation.ts` `shouldGoBack`, then

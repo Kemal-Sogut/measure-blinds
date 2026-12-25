@@ -1,0 +1,5 @@
+# Crawling is allowed on purpose: every page answers "X-Robots-Tag: noindex"
+# (see _headers), and a crawler has to fetch a page to see that. Do not add
+# a Disallow rule here, or links could be listed by address alone.
+User-agent: *
+Disallow:

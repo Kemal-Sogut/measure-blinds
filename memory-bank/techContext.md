@@ -55,6 +55,18 @@ before the web (the web depends on it), deploy the API from the branch BEFORE me
 `pnpm run deploy:apps` (`scripts/deploy.mjs`) builds each chosen app if it has a `build` script,
 then runs `npx wrangler deploy` in `apps/<name>`. Use `pnpm run`, not bare `pnpm deploy` —
 that is pnpm's built-in workspace-deploy command.
+Before deploying, the script requires a clean tree that is pushed and not behind `origin/main`, and runs all checks
+(`--skip-preflight` bypasses it; the web app must be exactly `origin/main`).
+
+## Automation (`.github/workflows/`)
+- `ci.yml`: type check, tests, lint, web build and audit on every PR and on `main`. Uses no secrets.
+- `backup.yml`: nightly encrypted database dump to Cloudflare R2. This repo is PUBLIC, so its logs are too:
+  never print a secret or upload the dump as an artifact. Restore steps are in `README.md`.
+- Accepted audit advisories, both fixed only in a new major: `zod` 3 (memory use on huge arrays; the public routes
+  take no arrays and cap bodies at 32 KB) and `react-router` 6 (slow matching of crafted paths and odd redirect
+  targets; the app routes only in the user's own browser, and its one stored target is its own `pathname`).
+- `oxlint` is held at 1.71: later versions add React rules that flag about ten existing patterns.
+- `apps/web/public/_headers` holds the security headers. A new API or Supabase origin must be added to its CSP.
 
 ## Environment Variables
 ### Worker secrets (via `wrangler secret put`)
