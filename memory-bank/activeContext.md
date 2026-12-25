@@ -26,9 +26,9 @@ conflict dialog).
 
 **Plan 7 (staff app) is DEPLOYED: PR #90 (merged 2026-12-25; web auto-deployed on merge, API Worker `ac2dbf8e` deployed the same day); migration 58 (`customer_phone_digits`) applied.** See `knowledge/history/` 2026-12-25 (both files).
 
-**Hardening (audit remediation Plan 8) is BUILT on `feat/hardening`, NOT merged or deployed; migration 59 (`company_assets_limits`) NOT applied.** Left: the owner's backup setup (R2 bucket, `age` key, six GitHub secrets), API deploy, merge, one backup run and restore test, then switch the CSP from report-only to enforcing. See `knowledge/history/` 2026-12-25.
+**Hardening (audit remediation Plan 8) is DEPLOYED (PR #93, API `421a4f88`, 2026-12-25; migration 59 applied).** The nightly encrypted backup to Cloudflare R2 runs and its first file was opened successfully. All eight audit plans are done. The enforcing Content Security Policy goes live when `feat/enforce-csp` merges. Still worth doing: rehearse a full restore into a spare Supabase project, and require the `verify` check on `main` in GitHub. See `knowledge/history/` 2026-12-25.
 
-**Branch `feat/back-history-orders-home` (web only, not deployed):** the back chevron follows browser history, and
+**Back button and Orders home (PR #92, web only, DEPLOYED 2026-12-25):** the back chevron follows browser history, and
 Orders is the home screen (Estimates moved to `/estimates`). See `knowledge/history/engine_features.md` 2026-12-25.
 
 **Also on this branch (commit `45c82de`):** Settings → Display → **Text size** (per device; Default / Large / Extra

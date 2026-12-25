@@ -1,10 +1,11 @@
 # Engine Features / Feature History
 
 ## 2026-12-25 — Browser security headers, automatic checks, nightly backup, safer deploys
-Branch `feat/hardening` (audit Plan 8, Tasks 1 and 3-7), **not merged or deployed; the backup needs the owner's setup**.
+Branch `feat/hardening` (audit Plan 8, Tasks 1 and 3-7), DEPLOYED 2026-12-25 (PR #93, API Worker `421a4f88`).
 - **Headers** (`apps/web/public/_headers`): framing refused, nosniff, referrer and permissions policies, `noindex`
-  on every page, and a Content Security Policy that is REPORT-ONLY until the deployed app has been walked through
-  with a clean console. `robots.txt` deliberately allows crawling, because a blocked crawler never sees `noindex`.
+  on every page, and a Content Security Policy. It shipped report-only; after a signed-in walk of the live app
+  (lists, an order and its print pages, settings, address search, customer page) showed no violations, it was switched
+  to enforcing on branch `feat/enforce-csp` (live when that PR merges). `robots.txt` deliberately allows crawling, because a blocked crawler never sees `noindex`.
 - **CI** (`.github/workflows/ci.yml`): type check, both test suites, lint, build and audit on every PR and on `main`.
 - **Backup** (`.github/workflows/backup.yml`): nightly `pg_dump`, encrypted with `age`, stored in Cloudflare R2
   (owner chose this over Supabase Pro). It needs six repository secrets and fails naming any that is missing.
@@ -12,10 +13,11 @@ Branch `feat/hardening` (audit Plan 8, Tasks 1 and 3-7), **not merged or deploye
   feature branch may deploy the API, since the API ships before its PR merges; the web must be `origin/main`.
 - **Packages** raised within their majors; accepted advisories are in `memory-bank/techContext.md`.
 - **Verified** locally with `wrangler dev`: headers present on `/`, customer links, order routes and the embed script.
-  NOT verified: the deploy preflight has not been run, and neither workflow has run on GitHub yet.
+  The first real deploy went through the preflight. The first backup (527 KB) was decrypted by the owner with their
+  key and held all 31 tables. NOT done: a full restore into a spare Supabase project.
 
 ## 2026-12-25 — Back chevron follows browser history; Orders is the home screen
-Branch `feat/back-history-orders-home`, web only, not deployed.
+Branch `feat/back-history-orders-home`, web only. DEPLOYED 2026-12-25 (PR #92).
 - **Back:** the `PageHeader` chevron does what the browser's Back does (`lib/backNavigation.ts` `shouldGoBack`, then
   `navigate(-1)`), including back through Inbox/Leads/Notifications filters and pages. `backTo` is now only the
   fallback for a page opened directly (React Router's `history.state.idx` is 0 or missing). The chevron stays a real

@@ -1,9 +1,10 @@
 # Bug Fixes History
 
 ## 2026-12-25 — Logo upload checks the file itself
-Branch `feat/hardening` (audit Plan 8, Task 2), api + web, **not deployed; migration 59 NOT applied**.
+Branch `feat/hardening` (audit Plan 8, Task 2), api + web. DEPLOYED 2026-12-25 (PR #93, API Worker
+`421a4f88`, migration 59 applied).
 `lib/imageSniff.ts` recognises PNG, JPEG or WebP by content; the stored type and extension come from that. The settings
-page no longer offers SVG. Migration 59 sets the same limits on the storage bucket; order against the deploy is free.
+page no longer offers SVG. Migration 59 sets the same limits on the storage bucket.
 
 ## 2026-12-25 — Staff search by full name and phone digits; requests time out; real visit dates only
 Branch `feat/staff-app` (audit Plan 7, Tasks 1, 5 and part of 6), web + api. Migration 58
