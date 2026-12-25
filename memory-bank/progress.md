@@ -23,7 +23,7 @@ back alone while this web is live (every save would 400 on `expected_version`).
 
 **Customer page (audit remediation Plan 6), DEPLOYED (PR #88, API `08ba650b`, 2026-12-25; migrations 56 and 57 applied):** retry card for failed loads, confirm errors in the action bar, a confirm dialog with recorded acceptance, error boundary + 404 route, cancellation emails for removed visits, review-email opt-out. See `knowledge/history/` 2026-12-25.
 
-**Staff app (audit remediation Plan 7), API DEPLOYED (`ac2dbf8e`, migration 58 applied, 2026-12-25), WEB NOT YET (branch `feat/staff-app` unmerged):** word and phone-digit search, unsaved order edits recovered from the device, staff names in the activity log, API timeouts and clean sign-out, visit date and overlap checks, list-limit notice. Next: Plan 8 (hardening). See `knowledge/history/` 2026-12-25.
+**Staff app (audit remediation Plan 7), DEPLOYED (PR #90, API `ac2dbf8e`, 2026-12-25; migration 58 applied):** word and phone-digit search, unsaved order edits recovered from the device, staff names in the activity log, API timeouts and clean sign-out, visit date and overlap checks, list-limit notice. Next: Plan 8 (hardening). See `knowledge/history/` 2026-12-25.
 
 **Text size setting (Settings → Display, per device; commit `45c82de` on `feat/website-lead-form`, not
 deployed):** Default / Large / Extra large scale every font via `--font-scale`; see engine_features 2026-11-04.
