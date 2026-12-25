@@ -1,0 +1,35 @@
+# Browser protections for the staff app and the public customer pages.
+# Cloudflare applies these to every static asset response, including the
+# index.html it serves for app routes. Vite copies this file verbatim.
+#
+# The Content Security Policy is REPORT-ONLY for now: the browser console
+# logs what it would block ("[Report Only] ...") but nothing is blocked.
+# To enforce it, walk the deployed app with a clean console, rename the
+# header to Content-Security-Policy and add "frame-ancestors 'none'"
+# (browsers ignore that directive in report-only mode; X-Frame-Options
+# covers framing meanwhile). Sources allowed, and why:
+#   fonts.googleapis.com / fonts.gstatic.com  the two web fonts (index.html)
+#   lgbxxlwsdeuhdgzrjjen.supabase.co          sign-in (connect), company logo (img)
+#   blinds-nisa-api.blindsnisa.workers.dev    the Worker API
+#   photon.komoot.io                          address autocomplete (lib/addressSearch.ts)
+# 'unsafe-inline' is for styles only (React style attributes, the toast
+# library); scripts are same-origin files. A new API or Supabase origin
+# must be added here.
+#
+# X-Robots-Tag keeps everything out of search indexes, above all the
+# customer links, whose address is the key to the page. robots.txt must
+# NOT also disallow crawling: a crawler that may not fetch a page never
+# sees this header and can still list the bare address.
+
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  X-Robots-Tag: noindex, nofollow
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://lgbxxlwsdeuhdgzrjjen.supabase.co; connect-src 'self' https://blinds-nisa-api.blindsnisa.workers.dev https://lgbxxlwsdeuhdgzrjjen.supabase.co https://photon.komoot.io; base-uri 'self'; form-action 'self'; object-src 'none'
+
+# The lead form is loaded by the WordPress site, a different origin.
+/embed/*
+  Access-Control-Allow-Origin: *
+  Cross-Origin-Resource-Policy: cross-origin
