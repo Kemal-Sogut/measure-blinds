@@ -48,6 +48,8 @@ import OrderRowActions from './OrderRowActions';
 import { displayName } from '../../lib/customerName';
 import type { Order, OrderStatus } from '../../types';
 import type { CardAccent } from '../../components/ui';
+import ListCapNotice from '../../components/ListCapNotice';
+import { ORDER_LIST_CAP } from '../../lib/listCap';
 
 /** Tab definitions in display order — confirmed stages only (Orders page). */
 const TABS: { key: OrderTab; label: string }[] = [
@@ -236,6 +238,12 @@ export default function OrderList() {
             }
             hint={term ? 'Try an order number or customer name.' : 'Orders appear here once a customer confirms an estimate.'}
           />
+        )}
+
+        {orders && (
+          <ListCapNotice shown={orders.length} cap={ORDER_LIST_CAP}>
+            Showing the newest {ORDER_LIST_CAP} orders. Search by order number or customer to find older ones.
+          </ListCapNotice>
         )}
 
         {/* Mobile cards */}
