@@ -129,6 +129,7 @@ import {
   buildReceiptEmailHtml,
   buildCancellationDeniedHtml,
 } from '../lib/email';
+import { customerMatchClause, searchTokens } from '../lib/searchTerms';
 import type { AuthVariables } from '../middleware/auth';
 import type { Env } from '../index';
 
@@ -1163,18 +1164,18 @@ async function applyListFilters(
   else if (status === 'confirmed') query = query.in('status', [...CONFIRMED]);
   else if (LIST_STATUSES.includes(status)) query = query.eq('status', status);
 
-  const q = rawQ.replace(/[,().%*\\]/g, ' ').trim().slice(0, 100);
-  if (q) {
-    // Match order number directly, or resolve customer ids by name first.
-    const { data: matches } = await sb
-      .from('customers')
-      .select('id')
-      .or(`first_name.ilike.%${q}%,last_name.ilike.%${q}%`)
-      .limit(50);
-    const ids = (matches ?? []).map((m) => m.id);
+  const tokens = searchTokens(rawQ);
+  if (tokens.length) {
+    // Resolve customers by every word first (name, email, phone, address),
+    // then match the order number directly or any of those customers.
+    let customers: any = sb.from('customers').select('id').limit(50);
+    for (const token of tokens) customers = customers.or(customerMatchClause(token));
+    const { data: matches } = await customers;
+    const ids = ((matches ?? []) as Array<{ id: string }>).map((m) => m.id);
+    const phrase = tokens.join(' ');
     query = ids.length
-      ? query.or(`order_number.ilike.%${q}%,customer_id.in.(${ids.join(',')})`)
-      : query.ilike('order_number', `%${q}%`);
+      ? query.or(`order_number.ilike.%${phrase}%,customer_id.in.(${ids.join(',')})`)
+      : query.ilike('order_number', `%${phrase}%`);
   }
   return query;
 }
