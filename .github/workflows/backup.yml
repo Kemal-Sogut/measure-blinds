@@ -60,12 +60,25 @@ jobs:
           done
           exit "$missing"
 
-      - name: Install the PostgreSQL 17 client and age
+      - name: Install the PostgreSQL 17 client
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-common age
+          sudo apt-get install -y -qq postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y -qq postgresql-client-17
+
+      # Not from apt: Ubuntu ships age 1.1/1.2, which cannot encrypt to the
+      # owner's post-quantum key ("age1pq1...", age 1.3 or later). The
+      # checksum is the one GitHub publishes for this release file.
+      - name: Install age 1.4.0
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o age.tar.gz \
+            https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz
+          echo "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  age.tar.gz" | sha256sum --check --quiet
+          tar -xzf age.tar.gz age/age
+          sudo install age/age /usr/local/bin/age
+          age --version
 
       - name: Dump, encrypt, upload
         env:
@@ -87,7 +100,7 @@ jobs:
               --no-owner --no-privileges \
               --schema=public --schema=auth --schema=storage \
             | gzip -9 \
-            | age --recipient "$BACKUP_AGE_RECIPIENT" --output "$FILE"
+            | /usr/local/bin/age --recipient "$BACKUP_AGE_RECIPIENT" --output "$FILE"
 
           # A dump of this database is hundreds of kilobytes compressed.
           # A tiny file means pg_dump produced nothing useful.
