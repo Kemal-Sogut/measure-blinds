@@ -28,6 +28,8 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import { apiFetch } from '../lib/api';
+import { withOverlapConfirm } from '../lib/overlapConfirm';
+import { useAskOverlap } from './useCalendar';
 import type { Lead, LeadStatus } from '../types';
 
 /** Root query key, shared by the list and the summary. */
@@ -113,6 +115,8 @@ export interface LeadProposalInput {
   /** HH:MM, 24-hour. */
   appointment_time: string;
   message?: string;
+  /** Book although another visit overlaps the hour; sent only after the staff member confirms. */
+  force?: boolean;
 }
 
 /**
@@ -127,15 +131,17 @@ export function useProposeLeadVisit(): UseMutationResult<
   Error,
   { id: string; input: LeadProposalInput }
 > {
+  const askOverlap = useAskOverlap();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, input }) => {
-      const res = await apiFetch<{ data: Lead; emailed_to: string }>(`/api/leads/${id}/propose`, {
-        method: 'POST',
-        body: JSON.stringify(input),
-      });
-      return { lead: res.data, emailedTo: res.emailed_to };
-    },
+    mutationFn: ({ id, input }) =>
+      withOverlapConfirm(askOverlap, async (force) => {
+        const res = await apiFetch<{ data: Lead; emailed_to: string }>(`/api/leads/${id}/propose`, {
+          method: 'POST',
+          body: JSON.stringify(force ? { ...input, force: true } : input),
+        });
+        return { lead: res.data, emailedTo: res.emailed_to };
+      }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: LEADS_KEY });
       void qc.invalidateQueries({ queryKey: ['appointments'] });

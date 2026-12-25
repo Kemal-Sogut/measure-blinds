@@ -29,7 +29,10 @@
  * them request a different time. Installations keep the proposal flow:
  * the email asks the customer to confirm the window or request another
  * time. Either way the ordering mirrors the order emails: email FIRST,
- * persist after — a failed send leaves the schedule untouched.
+ * persist after — a failed send leaves the schedule untouched. A date
+ * that does not exist or has passed (400) and an hour another visit
+ * already takes (409 `slot_taken`, unless `force: true`) are refused
+ * before that email (`lib/visitClash.ts`).
  *
  * An estimate visit for a customer with NO email on file is booked
  * silently: nothing is sent, everything else (status, public token) is
@@ -49,6 +52,9 @@ import {
 } from '../lib/email';
 import { scheduleWindow, customerLocation } from '../lib/timeText';
 import { displayName, greetingName } from '../lib/customerName';
+import { realIsoDate } from '../lib/dateInput';
+import { currentActorEmail } from '../lib/requestActor';
+import { refuseBooking } from '../lib/visitClash';
 import { announceVisitCancelled, type CancellableVisit } from '../lib/appointmentCancel';
 import type { AuthVariables } from '../middleware/auth';
 import type { Env } from '../index';
@@ -59,7 +65,8 @@ const app = new Hono<{ Bindings: Env; Variables: AuthVariables }>();
 /* Validation schemas                                                  */
 /* ------------------------------------------------------------------ */
 
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
+/** A real calendar date (`lib/dateInput.ts`): shape alone let Feb 31 through. */
+const isoDate = realIsoDate;
 
 /** 24-hour clock time, HH:MM. */
 const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM');
@@ -98,6 +105,11 @@ const createSchema = z
     appointment_date: isoDate,
     appointment_time: clockTime,
     message: z.string().max(1000).optional(),
+    /**
+     * Book even though another visit overlaps this hour. The app sends it
+     * only after staff confirm; without it an overlap is a 409 `slot_taken`.
+     */
+    force: z.boolean().optional(),
   })
   .strict();
 
@@ -107,6 +119,11 @@ const reproposeSchema = z
     appointment_date: isoDate,
     appointment_time: clockTime,
     message: z.string().max(1000).optional(),
+    /**
+     * Book even though another visit overlaps this hour. The app sends it
+     * only after staff confirm; without it an overlap is a 409 `slot_taken`.
+     */
+    force: z.boolean().optional(),
   })
   .strict();
 
@@ -139,7 +156,14 @@ async function logOrderEvent(
   source: 'staff' | 'customer' = 'staff'
 ): Promise<void> {
   try {
-    await sb.from('order_logs').insert({ order_id: orderId, message, source });
+    await sb.from('order_logs').insert({
+      order_id: orderId,
+      message,
+      source,
+      // Who did it: the signed-in staff member (`lib/requestActor.ts`).
+      // Never set for a customer entry, and empty for system events.
+      actor_email: source === 'staff' ? currentActorEmail() : '',
+    });
   } catch {
     // Logging is diagnostic only — never block the caller's mutation.
   }
@@ -396,6 +420,9 @@ app.post('/', async (c) => {
       .maybeSingle();
     if (!customer) return c.json({ error: 'Customer not found' }, 404);
 
+    const refusal = await refuseBooking(sb, input);
+    if (refusal) return c.json(refusal.body, refusal.status);
+
     const token = crypto.randomUUID();
     // A customer with no email on file is still bookable — the visit is
     // simply scheduled silently. The token is minted either way so the
@@ -460,6 +487,9 @@ app.post('/', async (c) => {
     .eq('order_id', order.id)
     .maybeSingle();
   const token: string = existing?.public_token ?? crypto.randomUUID();
+
+  const refusal = await refuseBooking(sb, input, existing?.id);
+  if (refusal) return c.json(refusal.body, refusal.status);
 
   try {
     await sendProposalEmail(c.env, {
@@ -535,6 +565,10 @@ app.post('/:id/propose', async (c) => {
     .maybeSingle();
   const appt = apptRow as Record<string, any> | null;
   if (!appt) return c.json({ error: 'Appointment not found' }, 404);
+
+  const refusal = await refuseBooking(sb, input, id);
+  if (refusal) return c.json(refusal.body, refusal.status);
+
   const customer = appt.customer as Record<string, any> | null;
   // Estimate visits are bookable for a customer with no email on file,
   // so re-timing one must stay possible too — it just sends nothing.

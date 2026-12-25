@@ -32,6 +32,8 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { createSupabaseAdmin } from '../lib/supabase';
 import { sendLeadProposal } from '../lib/leadProposal';
+import { realIsoDate } from '../lib/dateInput';
+import { refuseBooking } from '../lib/visitClash';
 import type { AuthVariables } from '../middleware/auth';
 import type { Env } from '../index';
 
@@ -63,9 +65,14 @@ const updateSchema = z.object({ status: z.enum(LEAD_STATUSES) }).strict();
  */
 const proposeSchema = z
   .object({
-    appointment_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD'),
+    appointment_date: realIsoDate,
     appointment_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM'),
     message: z.string().max(1000).optional(),
+    /**
+     * Book even though another visit overlaps this hour. The app sends it
+     * only after staff confirm; without it an overlap is a 409 `slot_taken`.
+     */
+    force: z.boolean().optional(),
   })
   .strict();
 
@@ -194,7 +201,19 @@ app.post('/:id/propose', async (c) => {
   }
 
   const sb = createSupabaseAdmin(c.env);
-  const result = await sendLeadProposal(c.env, sb, id, parsed.data);
+  const { force, ...proposal } = parsed.data;
+
+  // A lead proposed to before has its own visit, which cannot clash with
+  // itself. Refused before any email, like every other booking.
+  const { data: own } = await sb.from('leads').select('appointment_id').eq('id', id).maybeSingle();
+  const refusal = await refuseBooking(
+    sb,
+    { ...proposal, force },
+    (own as { appointment_id?: string | null } | null)?.appointment_id ?? undefined
+  );
+  if (refusal) return c.json(refusal.body, refusal.status);
+
+  const result = await sendLeadProposal(c.env, sb, id, proposal);
   if (!result.ok) return c.json({ error: result.error }, result.status);
 
   const { data, error } = await sb

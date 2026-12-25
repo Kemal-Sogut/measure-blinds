@@ -38,7 +38,7 @@ function builder(table: string) {
   const op = { table, calls: [] as Array<[string, unknown[]]> };
   db.ops.push(op);
   const b: Record<string, unknown> = {};
-  for (const name of ['select', 'eq', 'order', 'range', 'update', 'delete']) {
+  for (const name of ['select', 'eq', 'in', 'order', 'range', 'update', 'delete']) {
     b[name] = (...args: unknown[]) => {
       op.calls.push([name, args]);
       return b;
@@ -178,7 +178,10 @@ describe('POST /api/leads/:id/propose', () => {
       { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
       ENV
     );
-  const VALID = { appointment_date: '2026-11-06', appointment_time: '10:00', message: 'See you soon' };
+  /** Always ahead of today, so the fixture never turns into a past booking. */
+  const DATE = `${new Date().getFullYear() + 1}-11-06`;
+  const updateOp = () => db.ops.find((o) => o.calls.some(([n]) => n === 'update'));
+  const VALID = { appointment_date: DATE, appointment_time: '10:00', message: 'See you soon' };
 
   it('sends, then marks the lead handled and links the visit', async () => {
     db.updated = { id: ID, status: 'handled', appointment_id: 'appt-1' };
@@ -186,7 +189,7 @@ describe('POST /api/leads/:id/propose', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ data: { status: 'handled' }, emailed_to: 'jane@example.com' });
     expect(proposal.calls[0].slice(2)).toEqual([ID, VALID]);
-    const update = db.ops[0].calls.find(([n]) => n === 'update')![1][0] as Record<string, unknown>;
+    const update = updateOp()!.calls.find(([n]) => n === 'update')![1][0] as Record<string, unknown>;
     expect(update).toMatchObject({ status: 'handled', appointment_id: 'appt-1' });
     expect(typeof update.handled_at).toBe('string');
   });
@@ -196,7 +199,7 @@ describe('POST /api/leads/:id/propose', () => {
     const res = await propose(ID, VALID);
     expect(res.status).toBe(status);
     expect(await res.json()).toEqual({ error: 'nope' });
-    expect(db.ops).toHaveLength(0);
+    expect(updateOp()).toBeUndefined();
   });
 
   it('says the proposal went out when only the lead update fails', async () => {
@@ -208,12 +211,33 @@ describe('POST /api/leads/:id/propose', () => {
 
   it.each([
     { appointment_date: '6 Nov', appointment_time: '10:00' },
-    { appointment_date: '2026-11-06', appointment_time: '25:00' },
-    { appointment_date: '2026-11-06', appointment_time: '10:00', status: 'handled' },
-    { appointment_date: '2026-11-06', appointment_time: '10:00', message: 'x'.repeat(1001) },
+    { appointment_date: DATE, appointment_time: '25:00' },
+    { appointment_date: DATE, appointment_time: '10:00', status: 'handled' },
+    { appointment_date: DATE, appointment_time: '10:00', message: 'x'.repeat(1001) },
   ])('400s a bad payload %#', async (body) => {
     expect((await propose(ID, body)).status).toBe(400);
     expect(proposal.calls).toHaveLength(0);
+  });
+
+  it('refuses a passed or impossible date before any email', async () => {
+    for (const appointment_date of ['2020-01-01', DATE.replace('11-06', '02-31')]) {
+      expect((await propose(ID, { ...VALID, appointment_date })).status).toBe(400);
+    }
+    expect(proposal.calls).toHaveLength(0);
+  });
+
+  it('409s slot_taken on an overlap, unless forced or it is the lead\'s own visit', async () => {
+    db.rows = [{ id: 'appt-9', appointment_time: '10:30:00', status: 'proposed' }];
+    const res = await propose(ID, VALID);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'slot_taken', error: expect.stringContaining('10:30 AM') });
+    expect(proposal.calls).toHaveLength(0);
+
+    db.updated = { id: ID, appointment_id: 'appt-9' };
+    expect((await propose(ID, VALID)).status).toBe(200);
+    db.updated = { id: ID, appointment_id: null };
+    expect((await propose(ID, { ...VALID, force: true })).status).toBe(200);
+    expect(proposal.calls.map((call) => call[3])).toEqual([VALID, VALID]);
   });
 
   it('404s a malformed id without calling the lib', async () => {
