@@ -375,11 +375,56 @@ describe('POST /api/appointments/:id/confirm (staff)', () => {
 });
 
 describe('DELETE /api/appointments/:id', () => {
-  it('deletes an existing appointment', async () => {
-    db.responses['appointments.select'] = [{ id: 'a1', kind: 'estimate', order_id: null }];
+  /** A visit next year, so "upcoming" holds whenever the suite runs. */
+  const upcoming = {
+    id: 'a1',
+    kind: 'estimate',
+    order_id: null,
+    appointment_date: `${new Date().getFullYear() + 1}-06-15`,
+    appointment_time: '10:00:00',
+    status: 'confirmed',
+    public_token: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+    customer: { id: CUSTOMER_ID, first_name: 'Ann', last_name: 'Lee', email: 'ann@example.com', deleted_at: null },
+    order: null,
+  };
+
+  it('emails the customer, then deletes', async () => {
+    db.responses['appointments.select'] = [upcoming];
+    db.responses['company_settings.select'] = COMPANY;
+    await withResend(true, async () => {
+      const res = await appointmentsApp.request('/a1', { method: 'DELETE' }, ENV);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ data: { id: 'a1', customer_notified: true } });
+    });
+    expect(db.calls).toContain('appointments.delete');
+  });
+
+  it('keeps the appointment when the email is rejected', async () => {
+    db.responses['appointments.select'] = [upcoming];
+    db.responses['company_settings.select'] = COMPANY;
+    await withResend(false, async () => {
+      const res = await appointmentsApp.request('/a1', { method: 'DELETE' }, ENV);
+      expect(res.status).toBe(502);
+      // The app offers "remove without emailing" on exactly this code.
+      expect(await res.json()).toMatchObject({ code: 'notify_failed' });
+    });
+    expect(db.calls).not.toContain('appointments.delete');
+  });
+
+  it('deletes without emailing when staff chose not to notify', async () => {
+    db.responses['appointments.select'] = [upcoming];
+    // No withResend stub: any email attempt would hit the real fetch and fail.
+    const res = await appointmentsApp.request('/a1?notify=0', { method: 'DELETE' }, ENV);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ data: { customer_notified: false } });
+    expect(db.calls).toContain('appointments.delete');
+  });
+
+  it('deletes a past visit without emailing', async () => {
+    db.responses['appointments.select'] = [{ ...upcoming, appointment_date: '2020-01-01' }];
     const res = await appointmentsApp.request('/a1', { method: 'DELETE' }, ENV);
     expect(res.status).toBe(200);
-    expect(db.calls).toContain('appointments.delete');
+    expect(await res.json()).toMatchObject({ data: { customer_notified: false } });
   });
 
   it('404 for a missing appointment', async () => {

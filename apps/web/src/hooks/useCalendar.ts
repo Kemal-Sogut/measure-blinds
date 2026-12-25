@@ -234,15 +234,24 @@ export function useConfirmAppointment(): UseMutationResult<Appointment, Error, s
   });
 }
 
-/** Removes a visit from the schedule entirely. */
-export function useDeleteAppointment(): UseMutationResult<{ id: string }, Error, string> {
+/**
+ * Removes a visit from the schedule entirely. The Worker emails the
+ * customer first and refuses when that fails; `notify: false` skips the
+ * email. Screens use it through `useRemoveVisit`, which handles both.
+ */
+export function useDeleteAppointment(): UseMutationResult<
+  { id: string; customer_notified: boolean },
+  Error,
+  { id: string; notify?: boolean }
+> {
   const invalidate = useInvalidateAppointments();
   return useMutation({
-    mutationFn: async (id) =>
+    mutationFn: async ({ id, notify = true }) =>
       (
-        await apiFetch<Envelope<{ id: string }>>(`/api/appointments/${id}`, {
-          method: 'DELETE',
-        })
+        await apiFetch<Envelope<{ id: string; customer_notified: boolean }>>(
+          `/api/appointments/${id}${notify ? '' : '?notify=0'}`,
+          { method: 'DELETE' }
+        )
       ).data,
     onSuccess: invalidate,
   });

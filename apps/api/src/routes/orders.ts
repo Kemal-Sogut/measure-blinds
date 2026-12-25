@@ -69,6 +69,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createSupabaseAdmin } from '../lib/supabase';
+import { cancelOrderVisit } from '../lib/appointmentCancel';
 import { ORDER_TITLE_MAX, normalizeOrderTitle, titlePatch } from '../lib/orderTitle';
 import { groupOrdersByCustomer } from '../lib/orderGroups';
 import { calculateBlindUnitPriceForType } from '../lib/pricing';
@@ -2985,9 +2986,10 @@ app.post('/:id/revert', async (c) => {
   if (error) return c.json({ error: error.message }, 500);
 
   // Below `ready` the goods are no longer installable — drop the order's
-  // installation appointment so no stale visit stays on the calendar.
+  // installation appointment so no stale visit stays on the calendar —
+  // and the customer is told (`lib/appointmentCancel.ts`).
   if (toIdx < STAGE_ORDER.indexOf('ready')) {
-    await sb.from('appointments').delete().eq('order_id', id);
+    await cancelOrderVisit(c.env, sb, id);
   }
 
   // Prices follow the same rule this route's stamps do (migration 39):
@@ -3066,9 +3068,10 @@ function stageMetadataUpdate(
  * reconciled by `stageMetadataUpdate`, and an installation appointment is
  * dropped when the order lands below `ready` (the goods are no longer
  * installable, and a stale visit must not sit on the calendar — the same
- * rule `/revert` applies). It NEVER emails the customer, and never
- * touches payments, warranty state, `cut_done_at`, or the cancellation
- * request.
+ * rule `/revert` applies). It never emails the customer about the stage
+ * itself; the one exception is a cancellation notice when landing below
+ * `ready` removes an upcoming installation visit. It never touches
+ * payments, warranty state, `cut_done_at`, or the cancellation request.
  *
  * 409 on a no-op (already in the target status), 404 on a missing order,
  * 400 on any status outside the six timeline stages.
@@ -3105,9 +3108,10 @@ app.post('/:id/status', async (c) => {
   if (error) return c.json({ error: error.message }, 500);
 
   // Below `ready` the goods are no longer installable — drop the order's
-  // installation appointment so no stale visit stays on the calendar.
+  // installation appointment so no stale visit stays on the calendar —
+  // and the customer is told (`lib/appointmentCancel.ts`).
   if (STAGE_ORDER.indexOf(to) < STAGE_ORDER.indexOf('ready')) {
-    await sb.from('appointments').delete().eq('order_id', id);
+    await cancelOrderVisit(c.env, sb, id);
   }
 
   // Prices follow the stage the same way the stamps above do (migration

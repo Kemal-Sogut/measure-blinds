@@ -73,7 +73,8 @@ export async function runDailyEmailJobs(env: JobsEnv): Promise<DailyJobsResult> 
 
   for (const visit of (visits ?? []) as Array<Record<string, any>>) {
     const email = visit.customer?.email;
-    if (!email) continue;
+    // A soft-deleted customer is no longer a customer: no reminders.
+    if (!email || visit.customer?.deleted_at) continue;
     const isInstall = visit.kind === 'installation';
     const orderNumber: string | undefined = visit.order?.order_number ?? undefined;
     const win = scheduleWindow(visit.appointment_date, visit.appointment_time);
@@ -121,7 +122,7 @@ export async function runDailyEmailJobs(env: JobsEnv): Promise<DailyJobsResult> 
     for (const order of (installed ?? []) as Array<Record<string, any>>) {
       const installedDay = torontoDateISO(0, new Date(order.installed_at as string));
       const email = order.customer?.email;
-      if (installedDay > cutoff || !email) continue;
+      if (installedDay > cutoff || !email || order.customer?.deleted_at) continue;
       try {
         await sendEmail(env, {
           to: email,
