@@ -1,8 +1,8 @@
 # Engine Features / Feature History
 
 ## 2026-12-25 — Deliberate confirm, visit cancellation emails, review-email opt-out
-Branch `fix/customer-page` (audit Plan 6, Tasks 3, 5, 6), web + api, **not deployed; migrations 56 and 57 NOT
-applied**. Both must be applied before the API is deployed: every customer confirm writes the migration 56 columns.
+Audit Plan 6, Tasks 3, 5, 6; web + api. **DEPLOYED**: PR #88 (merged 2026-12-25; web auto-deployed on merge, API Worker `08ba650b` deployed the same day from `origin/main` `f93d9cc`).
+Migrations 56 and 57 were applied by the owner first; every customer confirm writes the migration 56 columns.
 - **Confirm step:** the customer confirms in a dialog restating the server's total and deposit (`confirmCopy.ts`).
   The order records `terms_accepted_at`, `confirmed_ip` and `confirmed_user_agent` (migration 56). They are never
   returned by a public route, and are cleared wherever `confirmed_at` is (`CONFIRMATION_CLEARED` in `orders.ts`).

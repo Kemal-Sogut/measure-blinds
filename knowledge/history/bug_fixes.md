@@ -1,7 +1,7 @@
 # Bug Fixes History
 
 ## 2026-12-25 — Customer pages say what went wrong; no more blank screens
-Branch `fix/customer-page` (audit Plan 6, Tasks 1, 2, 4), web + api, **not deployed**.
+Audit Plan 6, Tasks 1, 2, 4; web + api. **DEPLOYED**: PR #88 (merged 2026-12-25; web auto-deployed on merge, API Worker `08ba650b` deployed the same day from `origin/main` `f93d9cc`).
 - **Failed loads:** `CustomerView`, `AppointmentView` and `CustomerPortal` said "not found" for every failure.
   `pages/customer-view/loadFailure.ts` now reserves that for a 4xx; network, 429 and 5xx failures show
   `LoadFailureCard` with "Try again". A refresh that fails after an action keeps the page already on screen.
