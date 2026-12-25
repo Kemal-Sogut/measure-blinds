@@ -47,7 +47,6 @@ export interface Env {
   /** Optional reply-to address for customer-facing emails, e.g. "info@domain.com" */
   RESEND_REPLY_TO?: string;
   APP_URL: string;
-  ENVIRONMENT: string;
   /** Shared secret the e-Transfer Apps Script sends as a Bearer token. */
   ETRANSFER_WEBHOOK_SECRET?: string;
   /** Titan mailbox login for the inbox sync (e.g. "info@blindsnisa.com"); sync is skipped while unset. */
