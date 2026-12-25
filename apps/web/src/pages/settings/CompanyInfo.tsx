@@ -192,11 +192,11 @@ export default function CompanyInfo() {
             >
               {uploadLogo.isPending ? 'Uploading…' : 'Upload Logo'}
             </button>
-            <p className="mt-1 text-xs text-text-muted">PNG/JPG/SVG, max 2 MB</p>
+            <p className="mt-1 text-xs text-text-muted">PNG, JPG or WebP, max 2 MB</p>
             <input
               ref={fileInput}
               type="file"
-              accept="image/*"
+              accept="image/png,image/jpeg,image/webp"
               className="hidden"
               onChange={(e) => handleLogoChange(e.target.files?.[0])}
             />

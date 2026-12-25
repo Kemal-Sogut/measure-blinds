@@ -40,6 +40,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { createSupabaseAdmin } from '../lib/supabase';
+import { sniffImage } from '../lib/imageSniff';
 import { PRICE_BASES } from '../lib/blindTypes/base';
 import type { AuthVariables } from '../middleware/auth';
 import type { Env } from '../index';
@@ -129,8 +130,9 @@ const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 const ASSETS_BUCKET = 'company-assets';
 
 /**
- * Accepts a multipart/form-data upload (field name `file`), validates
- * it is an image ≤ 2 MB, stores it in Supabase Storage with a
+ * Accepts a multipart/form-data upload (field name `file`), validates by
+ * CONTENT that it is a PNG, JPEG or WebP of at most 2 MB (an SVG is
+ * refused: it can carry script and the bucket is public), stores it in Supabase Storage with a
  * timestamped name (cache busting), and saves the public URL onto the
  * company settings row. Returns the updated row.
  */
@@ -141,21 +143,25 @@ app.post('/company/logo', async (c) => {
   if (!(file instanceof File)) {
     return c.json({ error: 'Attach an image as the "file" form field.' }, 400);
   }
-  if (!file.type.startsWith('image/')) {
-    return c.json({ error: 'Logo must be an image file.' }, 400);
-  }
   if (file.size > MAX_LOGO_BYTES) {
     return c.json({ error: 'Logo must be 2 MB or smaller.' }, 400);
   }
 
-  const ext = file.type.split('/')[1]?.replace('+xml', '') || 'png';
-  const path = `logo-${Date.now()}.${ext}`;
+  // The type is decided by the file's own bytes (`lib/imageSniff.ts`),
+  // never by `file.type` or the file name, both of which the sender picks.
+  const content = await file.arrayBuffer();
+  const image = sniffImage(new Uint8Array(content));
+  if (!image) {
+    return c.json({ error: 'Logo must be a PNG, JPEG or WebP image.' }, 400);
+  }
+
+  const path = `logo-${Date.now()}.${image.ext}`;
   const sb = createSupabaseAdmin(c.env);
 
   const upload = await sb.storage
     .from(ASSETS_BUCKET)
-    .upload(path, await file.arrayBuffer(), {
-      contentType: file.type,
+    .upload(path, content, {
+      contentType: image.mime,
       upsert: true,
     });
   if (upload.error) return c.json({ error: upload.error.message }, 500);
