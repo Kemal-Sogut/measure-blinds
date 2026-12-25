@@ -1,8 +1,8 @@
 # Bug Fixes History
 
 ## 2026-12-25 — Staff search by full name and phone digits; requests time out; real visit dates only
-Branch `feat/staff-app` (audit Plan 7, Tasks 1, 5 and part of 6), web + api, **not deployed; migration 58 NOT applied**.
-Apply 58 (`customers.phone_digits`) BEFORE the API deploy: without the column every customer search errors.
+Branch `feat/staff-app` (audit Plan 7, Tasks 1, 5 and part of 6), web + api. Migration 58
+(`customers.phone_digits`) applied; API Worker `ac2dbf8e` deployed 2026-12-25 from this branch; web goes live when the PR merges.
 - **Search:** the typed phrase was compared whole with each field, so "John Smith" and "6136991837" found nobody.
   `lib/searchTerms.ts` now requires every WORD to match some field, and compares digits with a generated digits-only
   phone column. Used by the customer list and the orders list (which now also finds by phone, email and address).
