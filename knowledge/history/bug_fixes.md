@@ -1,5 +1,20 @@
 # Bug Fixes History
 
+## 2026-12-25 — Customer pages say what went wrong; no more blank screens
+Branch `fix/customer-page` (audit Plan 6, Tasks 1, 2, 4), web + api, **not deployed**.
+- **Failed loads:** `CustomerView`, `AppointmentView` and `CustomerPortal` said "not found" for every failure.
+  `pages/customer-view/loadFailure.ts` now reserves that for a 4xx; network, 429 and 5xx failures show
+  `LoadFailureCard` with "Try again". A refresh that fails after an action keeps the page already on screen.
+- **Confirm feedback:** errors show inside the fixed action bar, next to the buttons. A confirm made from an older
+  version gets 409 with `code: 'stale_version'`, and the page says the estimate was updated. If the confirm went
+  through but the re-read failed, the bar says so instead of looking like nothing happened.
+- **Blank pages:** one `ErrorBoundary` around every route (its reload also fixes a stale chunk after a deploy), a
+  catch-all `NotFound` route, and `lib/safeStorage.ts` for browsers that block `localStorage`.
+- **Dialog text** (`ConfirmProvider`) now wraps unbroken strings.
+- **Verified** in a harness running the real routes with `fetch` stubbed, at 375, 768 and 1280 px. Known and not
+  touched: a 60+ character unbroken order title or customer name still widens the customer page, and a 40+
+  character unbroken first name widens the branded emails, on a phone.
+
 ## 2026-12-02 — Public routes hardened: leads, size and rate limits, drafts, customer links, error text
 Worker `apps/api/src/lib/leadCustomer.ts`, `lib/leadAlerts.ts`, `lib/publicEstimate.ts` (new),
 `lib/publicErrors.ts` (new), `middleware/rateLimit.ts`, `index.ts`, `routes/public.ts`, `routes/publicCustomer.ts`,

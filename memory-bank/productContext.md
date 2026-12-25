@@ -27,7 +27,8 @@ Custom blinds consultants visit customer homes to measure windows and create est
    INVOICE. When the goods are ready the consultant marks the order "ready".
 9. From a Ready order the consultant proposes an installation time. The customer gets an
    email ("We will be there between {start} and {end} on {date} if that works for you.")
-   with a link to confirm the time or request another. After the job is physically done the
+   with a link to confirm the time or request another. If the visit is later removed, the
+   customer is emailed that it is cancelled. After the job is physically done the
    consultant marks the order "installed" (the final state).
 
 ## User Experience Goals
