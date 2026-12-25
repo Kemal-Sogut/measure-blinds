@@ -23,8 +23,8 @@ export default function LoadFailureCard({ failure, onRetry }: { failure: LoadFai
     <div className="flex min-h-screen items-center justify-center bg-surface-muted px-4">
       <div className="w-full max-w-md rounded-2xl bg-surface-elevated p-8 text-center shadow-md">
         <div className="mb-3 text-4xl">{failure.icon}</div>
-        <h1 className="mb-2 text-xl font-semibold text-text-primary">{failure.title}</h1>
-        <p className="text-text-secondary">{failure.body}</p>
+        <h1 className="mb-2 break-words text-xl font-semibold text-text-primary">{failure.title}</h1>
+        <p className="break-words text-text-secondary">{failure.body}</p>
         {failure.kind === 'retry' && (
           <button
             type="button"
