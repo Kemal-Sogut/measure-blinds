@@ -25,7 +25,7 @@ back alone while this web is live (every save would 400 on `expected_version`).
 
 **Staff app (audit remediation Plan 7), DEPLOYED (PR #90, API `ac2dbf8e`, 2026-12-25; migration 58 applied):** word and phone-digit search, unsaved order edits recovered from the device, staff names in the activity log, API timeouts and clean sign-out, visit date and overlap checks, list-limit notice. See `knowledge/history/` 2026-12-25.
 
-**Hardening (audit remediation Plan 8) is BUILT on `feat/hardening`, NOT merged or deployed; migration 59 (`company_assets_limits`) NOT applied.** Left: the owner's backup setup (R2 bucket, `age` key, six GitHub secrets), API deploy, merge, one backup run and restore test, then switch the CSP from report-only to enforcing. See `knowledge/history/` 2026-12-25.
+**Hardening (audit remediation Plan 8) is DEPLOYED (PR #93, API `421a4f88`, 2026-12-25; migration 59 applied).** The nightly encrypted backup to Cloudflare R2 runs and its first file was opened successfully. All eight audit plans are done. The enforcing Content Security Policy goes live when `feat/enforce-csp` merges. Still worth doing: rehearse a full restore into a spare Supabase project, and require the `verify` check on `main` in GitHub. See `knowledge/history/` 2026-12-25.
 
 **Text size setting (Settings → Display, per device; commit `45c82de` on `feat/website-lead-form`, not
 deployed):** Default / Large / Extra large scale every font via `--font-scale`; see engine_features 2026-11-04.
