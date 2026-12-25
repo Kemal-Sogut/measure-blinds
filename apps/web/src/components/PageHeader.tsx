@@ -23,6 +23,12 @@
  * editor, which puts its document actions in a toolbar inside the page
  * body where they have the full content width and can wrap.
  *
+ * The chevron does what the browser's Back does (`shouldGoBack`), so it
+ * returns to wherever the user came from. `backTo` is only the fallback
+ * for a page opened directly, with no in-app history behind it. It stays
+ * a real link so that `useLeaveGuard`, which intercepts anchor clicks,
+ * still asks before unsaved order edits are lost.
+ *
  * `eyebrow` and `subtitle` are optional and independent. The eyebrow is
  * brand-coloured and uppercase — it names the SECTION a detail page
  * belongs to. The subtitle carries a record's secondary identity (an
@@ -31,7 +37,8 @@
  */
 
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { shouldGoBack } from '../lib/backNavigation';
 import SidebarToggle from './SidebarToggle';
 
 /**
@@ -57,6 +64,7 @@ export default function PageHeader({
   titleAdornment,
 }: {
   title: string;
+  /** Where the chevron goes when there is no in-app history to step back through. */
   backTo: string;
   right?: ReactNode;
   /** Section name, e.g. "Order" or "Settings". Uppercased on render. */
@@ -70,6 +78,7 @@ export default function PageHeader({
    */
   titleAdornment?: ReactNode;
 }) {
+  const navigate = useNavigate();
   return (
     <header className="sticky top-0 z-10 border-b border-border-light bg-surface">
       <div className={`${PAGE_CONTAINER} flex items-center gap-2 py-2`}>
@@ -79,6 +88,11 @@ export default function PageHeader({
             nudging left would overlap them. */}
         <Link
           to={backTo}
+          onClick={(e) => {
+            if (!shouldGoBack(e, window.history.state)) return;
+            e.preventDefault();
+            navigate(-1);
+          }}
           aria-label="Back"
           className="flex h-11 w-11 shrink-0 items-center justify-center text-text-primary md:-ml-2.5"
         >

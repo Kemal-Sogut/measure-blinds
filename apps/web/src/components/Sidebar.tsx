@@ -35,32 +35,30 @@ import { useSidebar } from '../hooks/useSidebar';
 import { useInboxUnread } from '../hooks/useInbox';
 import { useNewLeadCount } from '../hooks/useLeads';
 
-/** One nav destination; `end` forces exact matching for Orders at "/". */
+/** One nav destination. */
 interface NavItem {
   to: string;
   label: string;
   /** SVG path data (24×24 viewBox, stroked). Space-`M`-separated subpaths. */
   d: string;
-  end?: boolean;
 }
 
 /**
  * The sections, in the order they appear in both the rail and the phone
- * overlay. Estimates (grouped by customer) is the app's home screen at
- * "/"; Orders at "/orders" lists confirmed work only.
+ * overlay. Orders (confirmed work only) is the app's home screen: "/"
+ * redirects to it. Estimates, grouped by customer, is at "/estimates".
  */
 const ITEMS: NavItem[] = [
-  {
-    to: '/',
-    label: 'Estimates',
-    end: true,
-    d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M9 13h6 M9 17h6',
-  },
   {
     // Box: confirmed work only — awaiting payment through installed.
     to: '/orders',
     label: 'Orders',
     d: 'M21 8l-9-5-9 5v8l9 5 9-5z M3 8l9 5 9-5 M12 13v8',
+  },
+  {
+    to: '/estimates',
+    label: 'Estimates',
+    d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M9 13h6 M9 17h6',
   },
   {
     to: '/customers',
@@ -296,7 +294,6 @@ export default function Sidebar() {
             <NavLink
               key={item.to}
               to={item.to}
-              end={item.end}
               title={collapsed ? labelFor(item) : undefined}
               aria-label={collapsed ? labelFor(item) : undefined}
               className={({ isActive }) =>
@@ -370,7 +367,6 @@ export default function Sidebar() {
               <NavLink
                 key={item.to}
                 to={item.to}
-                end={item.end}
                 onClick={closeMobile}
                 className={({ isActive }) =>
                   itemClass(isActive, 'min-h-14 gap-3.5 px-4 text-15px')
