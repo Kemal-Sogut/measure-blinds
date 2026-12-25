@@ -11,7 +11,9 @@
  * summary that the same emailed link keeps opening for the life of the
  * order:
  *
- *   not found / draft → generic error card
+ *   not found / draft → "not found" card
+ *   network, rate-limit
+ *   or server failure → retry card (`loadFailure.ts`)
  *   expired           → "contact us for a new quote" card
  *   sent              → summary + terms tick + Request Edit / Confirm
  *                       buttons (estimate)
@@ -93,6 +95,8 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import PaymentSection from '../../components/PaymentSection';
 import OrderProgress from './OrderProgress';
 import CancellationRequest from './CancellationRequest';
+import LoadFailureCard from './LoadFailureCard';
+import { classifyLoadFailure, type LoadFailure } from './loadFailure';
 import EditRequestDialog from './EditRequestDialog';
 import RevisionInfo from './RevisionInfo';
 import type { RevisionStamp } from './revisionView';
@@ -527,9 +531,9 @@ export default function CustomerView({
   const pinged = useRef(false);
 
   const [estimate, setEstimate] = useState<PublicEstimate | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
   // Set when the Worker refuses with its maintenance 503. Held apart
-  // from `loadError` because it is not an error about THIS order — the
+  // from `loadFailure` because it is not an error about THIS order — the
   // shop is closed, the order is fine, and it outranks whatever the page
   // was showing before (a switch can be flipped mid-visit).
   const [maintenance, setMaintenance] = useState<string | null>(null);
@@ -554,32 +558,49 @@ export default function CustomerView({
    * always the server's, never patched client-side. In staff preview the
    * payload comes from the authenticated preview route, because the
    * public route answers 404 for a draft.
+   *
+   * @returns True when the page now shows the server's current version.
    */
-  const load = useCallback(async (): Promise<void> => {
+  const load = useCallback(async (): Promise<boolean> => {
     if (preview) {
       try {
         const body = await apiFetch<{ data: PublicEstimate }>(`/api/orders/preview/${token}`);
         setEstimate(body.data);
+        setLoadFailure(null);
+        return true;
       } catch (e) {
-        setLoadError(
-          e instanceof ApiError && (e.status === 401 || e.status === 403)
-            ? 'Sign in to the staff app in this browser to preview this estimate.'
-            : e instanceof Error
-              ? e.message
-              : 'Could not load the preview.'
-        );
+        setLoadFailure({
+          kind: 'not_found',
+          icon: '🔒',
+          title: 'Preview unavailable',
+          body:
+            e instanceof ApiError && (e.status === 401 || e.status === 403)
+              ? 'Sign in to the staff app in this browser to preview this estimate.'
+              : e instanceof Error
+                ? e.message
+                : 'Could not load the preview.',
+        });
+        return false;
       }
-      return;
     }
     try {
       const res = await fetch(`${API_URL}/public/estimate/${token}`);
       const body = await res.json().catch(() => null);
       const closed = maintenanceMessage(res, body);
-      if (closed) setMaintenance(closed);
-      else if (!res.ok) setLoadError((body as { error?: string })?.error ?? 'Order not found.');
-      else setEstimate((body as { data: PublicEstimate }).data);
+      if (closed) {
+        setMaintenance(closed);
+        return false;
+      }
+      if (!res.ok) {
+        setLoadFailure(classifyLoadFailure(res.status, 'order'));
+        return false;
+      }
+      setEstimate((body as { data: PublicEstimate }).data);
+      setLoadFailure(null);
+      return true;
     } catch {
-      setLoadError('Could not load your order. Please try again.');
+      setLoadFailure(classifyLoadFailure(null, 'order'));
+      return false;
     }
   }, [token, preview]);
 
@@ -733,7 +754,20 @@ export default function CustomerView({
   // Outranks every other state: while the shop is closed the page must
   // say so rather than show a stale order or a misleading "not found".
   if (maintenance) return <Message icon="🛠️" title="Back shortly" body={maintenance} />;
-  if (loadError) return <Message icon="🔍" title="Order not found" body={loadError} />;
+  // Only when there is nothing to show. `load` also runs after every
+  // action to re-read the server's truth; if THAT refresh fails, the page
+  // already on screen stays rather than being replaced by an error card.
+  if (loadFailure && !estimate) {
+    return (
+      <LoadFailureCard
+        failure={loadFailure}
+        onRetry={() => {
+          setLoadFailure(null);
+          void load();
+        }}
+      />
+    );
+  }
   if (!estimate) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-surface-muted">

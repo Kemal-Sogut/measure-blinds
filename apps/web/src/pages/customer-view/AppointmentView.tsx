@@ -13,7 +13,7 @@
  *   confirmed         → "see you then" card, with the option to
  *                       request another time
  *   change_requested  → "request received" message
- *   not found         → generic error
+ *   failed load       → "not found", or a retry card (`loadFailure.ts`)
  *
  * Installation visits show the order number; estimate visits are
  * customer-only and never reference an order.
@@ -22,6 +22,8 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { maintenanceMessage } from '../../lib/maintenance';
+import LoadFailureCard from './LoadFailureCard';
+import { classifyLoadFailure, type LoadFailure } from './loadFailure';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8787';
 
@@ -83,9 +85,11 @@ function Message({ icon, title, body }: { icon: string; title: string; body: str
 export default function AppointmentView() {
   const { token } = useParams<{ token: string }>();
   const [appt, setAppt] = useState<PublicAppointment | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
+  // Bumped by "Try again": the load effect below re-runs when it changes.
+  const [attempt, setAttempt] = useState(0);
   // The Worker's maintenance 503 (migration 40): the shop is closed, the
-  // appointment is fine. Kept apart from `loadError` so the customer is
+  // appointment is fine. Kept apart from `loadFailure` so the customer is
   // never told their visit does not exist, and outranks the rest of the
   // page because the switch can be flipped mid-visit.
   const [maintenance, setMaintenance] = useState<string | null>(null);
@@ -94,7 +98,7 @@ export default function AppointmentView() {
   const [requesting, setRequesting] = useState(false);
   const [note, setNote] = useState('');
 
-  // Load the public appointment once on mount.
+  // Load the public appointment on mount, and again on each "Try again".
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -104,17 +108,16 @@ export default function AppointmentView() {
         if (cancelled) return;
         const closed = maintenanceMessage(res, body);
         if (closed) setMaintenance(closed);
-        else if (!res.ok)
-          setLoadError((body as { error?: string })?.error ?? 'Appointment not found.');
+        else if (!res.ok) setLoadFailure(classifyLoadFailure(res.status, 'appointment'));
         else setAppt((body as { data: PublicAppointment }).data);
       } catch {
-        if (!cancelled) setLoadError('Could not load the appointment. Please try again.');
+        if (!cancelled) setLoadFailure(classifyLoadFailure(null, 'appointment'));
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, attempt]);
 
   /** Customer confirms the proposed visit window. */
   async function handleConfirm() {
@@ -160,7 +163,17 @@ export default function AppointmentView() {
 
   // Outranks every other state — see the CustomerView twin.
   if (maintenance) return <Message icon="🛠️" title="Back shortly" body={maintenance} />;
-  if (loadError) return <Message icon="🔍" title="Appointment not found" body={loadError} />;
+  if (loadFailure) {
+    return (
+      <LoadFailureCard
+        failure={loadFailure}
+        onRetry={() => {
+          setLoadFailure(null);
+          setAttempt((n) => n + 1);
+        }}
+      />
+    );
+  }
   if (!appt) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-surface-muted">
