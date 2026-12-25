@@ -62,17 +62,27 @@ role) is the sole data path. `/api/*` also requires the caller to be listed in
 `public.profiles` (the staff allow-list), and the public estimate view is
 served exclusively through `/public/estimate/:token`.
 
-## Backups (do this — free tier has no point-in-time recovery)
+## Backups
 
-Once a week, export the database (any of):
+A GitHub Actions workflow (`.github/workflows/backup.yml`) dumps the database every
+night, encrypts it with `age` and stores it in the private Cloudflare R2 bucket
+`blinds-nisa-backups`. Only the owner's private key can decrypt a backup; without that
+key file the backups are useless, so keep a copy of it away from the laptop. To open one:
 
-- Supabase Dashboard → Database → Backups → download, or
-- `supabase db dump --db-url "$DATABASE_URL" -f backup-$(date +%F).sql`
+    age --decrypt --identity <key file> blinds-nisa-<date>.sql.gz.age | gunzip > restored.sql
+    psql "<target database URI>" -f restored.sql
 
-Keep the last 4–8 dumps somewhere off the laptop (cloud drive is fine). At
-this data volume a dump takes seconds.
+`restored.sql` is the whole customer database in plain text: delete it when done.
+Rehearse a restore into a throwaway Supabase project every few months. Its built-in
+`auth` and `storage` tables already exist there, so expect "already exists" messages.
+The logo image itself is not in the dump. Check the Actions tab now and then: a red run
+means that night has no backup.
 
 ## Deployment (when ready)
+
+`pnpm deploy:apps` first checks that the working tree is clean, contains the latest
+`origin/main` and is pushed, then runs the type check, both test suites and the web
+linter. `--skip-preflight` bypasses this for emergencies.
 
 1. `pnpm --filter api exec wrangler deploy` — set the four secrets first,
    confirm the cron trigger (`0 6 * * *`, daily auto-expiry) is active.
