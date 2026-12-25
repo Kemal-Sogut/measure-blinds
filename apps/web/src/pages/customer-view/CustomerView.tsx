@@ -98,6 +98,7 @@ import PaymentSection from '../../components/PaymentSection';
 import OrderProgress from './OrderProgress';
 import CancellationRequest from './CancellationRequest';
 import { useConfirm } from '../../components/ui';
+import { safeGet, safeSet } from '../../lib/safeStorage';
 import { confirmSummary } from './confirmCopy';
 import LoadFailureCard from './LoadFailureCard';
 import { classifyLoadFailure, type LoadFailure } from './loadFailure';
@@ -639,9 +640,11 @@ export default function CustomerView({
   useEffect(() => {
     if (preview || pinged.current || !token) return;
     const key = `viewed:${token}`;
-    if (localStorage.getItem(key)) return;
+    if (safeGet(key)) return;
     pinged.current = true;
-    localStorage.setItem(key, '1');
+    // Best effort: with storage blocked the ping simply repeats on the
+    // next visit, and the server ignores it (`customer_viewed_at`).
+    safeSet(key, '1');
     void fetch(`${API_URL}/public/estimate/${token}/view`, { method: 'POST' }).catch(() => {
       // Offline or rate-limited — the next visit records it instead.
     });

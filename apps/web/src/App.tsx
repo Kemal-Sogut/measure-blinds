@@ -17,6 +17,7 @@ import { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'react-hot-toast';
+import ErrorBoundary from './components/ErrorBoundary';
 import ProtectedRoute from './components/ProtectedRoute';
 import Layout from './components/Layout';
 import { ConfirmProvider } from './components/ui';
@@ -54,6 +55,7 @@ const InstallationOptions = lazy(() => import('./pages/settings/InstallationOpti
 const PresetLineItems = lazy(() => import('./pages/settings/PresetLineItems'));
 const TermsAndConditions = lazy(() => import('./pages/settings/TermsAndConditions'));
 const EmailRules = lazy(() => import('./pages/settings/EmailRules'));
+const NotFound = lazy(() => import('./pages/NotFound'));
 const CustomerView = lazy(() => import('./pages/customer-view/CustomerView'));
 const CustomerPortal = lazy(() => import('./pages/customer-view/CustomerPortal'));
 const AppointmentView = lazy(() => import('./pages/customer-view/AppointmentView'));
@@ -91,6 +93,7 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <ConfirmProvider>
+        <ErrorBoundary>
         <Suspense fallback={<PageFallback />}>
           <Routes>
             {/* Auth */}
@@ -157,8 +160,11 @@ export default function App() {
                 ranks static segments first, so every route above still wins. */}
             <Route path="/:customerSlug/:orderNumber" element={guard(<Layout><OrderByNumberRoute /></Layout>)} />
             <Route path="/:customerSlug/:orderNumber/:sub" element={guard(<Layout><OrderByNumberRoute /></Layout>)} />
+            {/* Anything else — most often a customer link that lost its token. */}
+            <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>
+        </ErrorBoundary>
         </ConfirmProvider>
         <Toaster
           position="top-center"
