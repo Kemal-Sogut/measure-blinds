@@ -78,7 +78,7 @@ function makeBuilder(table: string) {
       if (name === 'update') {
         (db.updatePayloads[state.table] ??= []).push(args[0]);
       }
-      if (['eq', 'neq', 'in', 'is', 'gte', 'lt'].includes(name)) db.filters.push([state.table, name, args]);
+      if (['eq', 'neq', 'in', 'is', 'gte', 'lt', 'or'].includes(name)) db.filters.push([state.table, name, args]);
       return builder;
     }) as unknown;
   for (const m of ['select', 'insert', 'update', 'delete', 'eq', 'neq', 'in', 'is', 'lt', 'gte', 'lte', 'or', 'ilike', 'order', 'limit', 'range']) {
@@ -4307,5 +4307,18 @@ describe('PUT /:id — customer change retires the public link', () => {
     await ordersApp.request('/c1', { method: 'PUT', body: JSON.stringify(payload()), headers: json }, ENV);
     const fields = db.rpcCalls.at(-1)?.args.p_fields as Record<string, unknown>;
     expect(fields).not.toHaveProperty('public_token');
+  });
+});
+
+describe('GET /api/orders?q= — customer lookup by words', () => {
+  it('finds customers by every word, then orders by those customers', async () => {
+    db.responses['customers.select'] = [{ id: 'cust-1' }];
+    db.responses['orders.select'] = [];
+    const res = await ordersApp.request('/?q=John%20Smith', { method: 'GET' }, ENV);
+    expect(res.status).toBe(200);
+    const customerOrs = db.filters.filter(([table, method]) => table === 'customers' && method === 'or');
+    expect(customerOrs).toHaveLength(2);
+    const orderOrs = db.filters.filter(([table, method]) => table === 'orders' && method === 'or');
+    expect(String(orderOrs[0][2][0])).toBe('order_number.ilike.%John Smith%,customer_id.in.(cust-1)');
   });
 });

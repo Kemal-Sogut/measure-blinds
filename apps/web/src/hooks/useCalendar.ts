@@ -25,6 +25,8 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import { apiFetch } from '../lib/api';
+import { withOverlapConfirm } from '../lib/overlapConfirm';
+import { useConfirm } from '../components/ui';
 import type { Appointment, AppointmentKind, CalendarEvent } from '../types';
 
 /** API envelope: every appointments endpoint returns `{ data: T }`. */
@@ -170,23 +172,47 @@ export interface AppointmentCreateInput {
   appointment_time: string;
   /** Optional personal note included in the customer email. */
   message?: string;
+  /** Book although another visit overlaps the hour; sent only after the staff member confirms. */
+  force?: boolean;
 }
 
-/** Books a visit and emails the proposal to the customer. */
+/**
+ * The "book anyway?" question for `withOverlapConfirm`, as a hook so the
+ * three booking mutations ask it the same way.
+ */
+export function useAskOverlap(): (message: string) => Promise<boolean> {
+  const confirm = useConfirm();
+  return (message) =>
+    confirm({
+      title: 'That hour is already booked',
+      message: `${message} Book this visit anyway?`,
+      confirmLabel: 'Book anyway',
+      cancelLabel: 'Pick another time',
+      tone: 'primary',
+    });
+}
+
+/**
+ * Books a visit and emails the proposal to the customer. An hour that
+ * is already taken asks "book anyway?" first; declining rejects.
+ */
 export function useCreateAppointment(): UseMutationResult<
   Appointment,
   Error,
   AppointmentCreateInput
 > {
+  const askOverlap = useAskOverlap();
   const invalidate = useInvalidateAppointments();
   return useMutation({
-    mutationFn: async (input) =>
-      (
-        await apiFetch<Envelope<Appointment>>('/api/appointments', {
-          method: 'POST',
-          body: JSON.stringify(input),
-        })
-      ).data,
+    mutationFn: (input) =>
+      withOverlapConfirm(askOverlap, async (force) =>
+        (
+          await apiFetch<Envelope<Appointment>>('/api/appointments', {
+            method: 'POST',
+            body: JSON.stringify(force ? { ...input, force: true } : input),
+          })
+        ).data
+      ),
     onSuccess: invalidate,
   });
 }
@@ -196,6 +222,8 @@ export interface AppointmentReproposeInput {
   appointment_date: string;
   appointment_time: string;
   message?: string;
+  /** Book although another visit overlaps the hour; sent only after the staff member confirms. */
+  force?: boolean;
 }
 
 /** Re-proposes a new time for an existing visit (re-emails). */
@@ -204,15 +232,18 @@ export function useReproposeAppointment(): UseMutationResult<
   Error,
   { id: string; input: AppointmentReproposeInput }
 > {
+  const askOverlap = useAskOverlap();
   const invalidate = useInvalidateAppointments();
   return useMutation({
-    mutationFn: async ({ id, input }) =>
-      (
-        await apiFetch<Envelope<Appointment>>(`/api/appointments/${id}/propose`, {
-          method: 'POST',
-          body: JSON.stringify(input),
-        })
-      ).data,
+    mutationFn: ({ id, input }) =>
+      withOverlapConfirm(askOverlap, async (force) =>
+        (
+          await apiFetch<Envelope<Appointment>>(`/api/appointments/${id}/propose`, {
+            method: 'POST',
+            body: JSON.stringify(force ? { ...input, force: true } : input),
+          })
+        ).data
+      ),
     onSuccess: invalidate,
   });
 }

@@ -15,6 +15,8 @@
 import { create } from 'zustand';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabaseClient';
+import { queryClient } from '../lib/queryClient';
+import { clearAllDrafts, clearExpiredDrafts } from '../pages/orders/orderDraftStore';
 
 /** Auth lifecycle: 'loading' until the persisted session is checked. */
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
@@ -29,7 +31,11 @@ interface AuthState {
   initialize: () => Promise<void>;
   /** Signs in with email/password; throws Error with a user-readable message on failure */
   signIn: (email: string, password: string) => Promise<void>;
-  /** Signs out and clears the session */
+  /**
+   * Signs out on purpose: clears the session and, once that has worked,
+   * every unsaved order copy on this device. A session that ends by
+   * itself keeps them, so the edits survive signing in again.
+   */
   signOut: () => Promise<void>;
 }
 
@@ -43,6 +49,7 @@ export const useAuth = create<AuthState>((set) => ({
   initialize: async () => {
     if (initialized) return;
     initialized = true;
+    clearExpiredDrafts();
 
     const { data } = await supabase.auth.getSession();
     set({
@@ -50,7 +57,12 @@ export const useAuth = create<AuthState>((set) => ({
       status: data.session ? 'authenticated' : 'unauthenticated',
     });
 
-    supabase.auth.onAuthStateChange((_event, session) => {
+    supabase.auth.onAuthStateChange((event, session) => {
+      // Whoever uses this device next must not find the last user's cached
+      // customers, orders and messages in memory. Unsaved order copies are
+      // NOT removed here: this also fires when a session expires or is
+      // rejected mid-save (`lib/api.ts`). See `signOut` below.
+      if (event === 'SIGNED_OUT') queryClient.clear();
       set({
         session,
         status: session ? 'authenticated' : 'unauthenticated',
@@ -71,6 +83,7 @@ export const useAuth = create<AuthState>((set) => ({
   },
 
   signOut: async () => {
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
+    if (!error) clearAllDrafts();
   },
 }));

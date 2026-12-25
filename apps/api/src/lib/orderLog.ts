@@ -15,6 +15,7 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { currentActorEmail } from './requestActor';
 
 /**
  * Appends one row to the order's activity trail. Best-effort: a logging
@@ -24,7 +25,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
  * `source` marks who caused the entry: 'staff' (the default, so all
  * existing call sites are unchanged) or 'customer' for anything driven
  * from the token'd public page. The web trail renders customer rows on
- * a light-blue background.
+ * a light-blue background. A `staff` entry is attributed to the
+ * request's signed-in user via `currentActorEmail()`.
  */
 export async function logOrderEvent(
   sb: SupabaseClient,
@@ -33,7 +35,14 @@ export async function logOrderEvent(
   source: 'staff' | 'customer' = 'staff'
 ): Promise<void> {
   try {
-    await sb.from('order_logs').insert({ order_id: orderId, message, source });
+    await sb.from('order_logs').insert({
+      order_id: orderId,
+      message,
+      source,
+      // Who did it: the signed-in staff member (`lib/requestActor.ts`).
+      // Never set for a customer entry, and empty for system events.
+      actor_email: source === 'staff' ? currentActorEmail() : '',
+    });
   } catch {
     // Logging is diagnostic only — never block the caller's mutation.
   }

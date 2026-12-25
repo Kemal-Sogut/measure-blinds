@@ -29,6 +29,7 @@ import { ensureCustomerToken } from '../lib/customerLink';
 import { runEstimateSend } from '../lib/estimateSend';
 import { attachIncompleteCounts } from '../lib/orderCompleteness';
 import { torontoDateISO } from '../lib/timeText';
+import { customerMatchClause, searchTokens } from '../lib/searchTerms';
 import type { AuthVariables } from '../middleware/auth';
 import type { Env } from '../index';
 
@@ -119,15 +120,6 @@ const sendEstimatesSchema = z
     message: 'Select each estimate only once.',
   });
 
-/**
- * Strips characters that have structural meaning inside a PostgREST
- * `or()` filter (commas, parens, dots chain separators) and ILIKE
- * wildcards, leaving a safe literal search term.
- */
-function sanitizeSearchTerm(q: string): string {
-  return q.replace(/[,().%*\\]/g, ' ').trim().slice(0, 100);
-}
-
 /** Lists customers, optionally filtered by a `?q=` search term. */
 app.get('/', async (c) => {
   const sb = createSupabaseAdmin(c.env);
@@ -139,19 +131,10 @@ app.get('/', async (c) => {
     .order('first_name')
     .limit(LIST_LIMIT);
 
-  const q = sanitizeSearchTerm(c.req.query('q') ?? '');
-  if (q) {
-    const like = `%${q}%`;
-    query = query.or(
-      [
-        `first_name.ilike.${like}`,
-        `last_name.ilike.${like}`,
-        `email.ilike.${like}`,
-        `phone.ilike.${like}`,
-        `shipping_address_line1.ilike.${like}`,
-        `shipping_city.ilike.${like}`,
-      ].join(',')
-    );
+  // One or() per word: PostgREST ANDs repeated `or` parameters, so every
+  // word must match some field ("John Smith" → John AND Smith).
+  for (const token of searchTokens(c.req.query('q') ?? '')) {
+    query = query.or(customerMatchClause(token));
   }
 
   const { data, error } = await query;

@@ -17,6 +17,7 @@ import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { allowedStaffOrigin, parseOriginList } from './lib/corsOrigin';
+import { runAsActor } from './lib/requestActor';
 import { requireAuth, type AuthVariables } from './middleware/auth';
 import type { RateLimitBinding } from './middleware/rateLimit';
 import settingsRoutes from './routes/settings';
@@ -164,6 +165,13 @@ app.route('/intake', leadIntakeRoutes);
  * intentionally outside this prefix and use rate limiting instead.
  */
 app.use('/api/*', requireAuth);
+
+/**
+ * Makes the verified staff member available to the activity trail for
+ * the rest of the request (`lib/requestActor.ts`). After `requireAuth`,
+ * so `user` is always set here.
+ */
+app.use('/api/*', (c, next) => runAsActor(c.get('user').email, next));
 
 /** Settings module — company info, catalogs, logo upload (Phase 4). */
 app.route('/api/settings', settingsRoutes);

@@ -77,3 +77,5 @@ that is pnpm's built-in workspace-deploy command.
 - Cloudflare Workers: 10ms CPU time limit (free tier), no Node.js APIs
 - Supabase free tier: 500MB database, 1GB storage, 50,000 auth users
 - Resend free tier: 100 emails/day, 1 domain
+
+- The API needs `nodejs_compat` (`wrangler.toml`): `lib/requestActor.ts` uses `node:async_hooks`.

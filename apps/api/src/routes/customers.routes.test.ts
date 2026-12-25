@@ -109,7 +109,7 @@ function makeBuilder(table: string) {
       if (['insert', 'update', 'delete'].includes(name)) state.op = name;
       if (name === 'insert') (db.insertPayloads[state.table] ??= []).push(args[0]);
       if (name === 'update') (db.updatePayloads[state.table] ??= []).push(args[0]);
-      if (['eq', 'in', 'is', 'gte', 'order'].includes(name)) db.filters.push([state.table, name, args]);
+      if (['eq', 'in', 'is', 'gte', 'order', 'or'].includes(name)) db.filters.push([state.table, name, args]);
       return builder;
     }) as unknown;
   // `range` because `attachIncompleteCounts` pages its line_items read.
@@ -549,8 +549,9 @@ describe('POST /api/customers/:id/send-estimates', () => {
         order_id: O1,
         message: 'Estimate emailed to ada@example.com (1 of 1 in one send).',
         source: 'staff',
+        actor_email: '',
       },
-      { order_id: O1, message: 'Item prices locked at send.', source: 'staff' },
+      { order_id: O1, message: 'Item prices locked at send.', source: 'staff', actor_email: '' },
     ]);
   });
 
@@ -569,6 +570,7 @@ describe('POST /api/customers/:id/send-estimates', () => {
         order_id: O1,
         message: 'Estimate emailed to ada@example.com (1 of 1 in one send).',
         source: 'staff',
+        actor_email: '',
       },
     ]);
   });
@@ -929,5 +931,30 @@ describe('POST /api/customers/:id/send-estimates', () => {
     expect(orderWrites.filter((p) => 'quoted_total' in p)).toHaveLength(2);
     expect(db.insertPayloads['order_logs']).toBeUndefined();
     expect(sendEmailMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('GET /api/customers?q= — one condition per word', () => {
+  it('requires every word of a full name to match', async () => {
+    db.responses['customers.select'] = [];
+    const res = await customersApp.request('/?q=John%20Smith', { method: 'GET' }, ENV);
+    expect(res.status).toBe(200);
+    const ors = db.filters.filter(([table, method]) => table === 'customers' && method === 'or');
+    expect(ors).toHaveLength(2);
+    expect(String(ors[0][2][0])).toContain('first_name.ilike.%John%');
+    expect(String(ors[1][2][0])).toContain('last_name.ilike.%Smith%');
+  });
+
+  it('matches unformatted phone digits', async () => {
+    db.responses['customers.select'] = [];
+    await customersApp.request('/?q=6136991837', { method: 'GET' }, ENV);
+    const ors = db.filters.filter(([table, method]) => table === 'customers' && method === 'or');
+    expect(String(ors[0][2][0])).toContain('phone_digits.ilike.%6136991837%');
+  });
+
+  it('adds no condition for an empty search', async () => {
+    db.responses['customers.select'] = [];
+    await customersApp.request('/', { method: 'GET' }, ENV);
+    expect(db.filters.some(([, method]) => method === 'or')).toBe(false);
   });
 });

@@ -21,7 +21,9 @@ back alone while this web is live (every save would 400 on `expected_version`).
 
 **Public surface (audit remediation Plan 5), DEPLOYED (PR #86; web auto-deployed 2026-11-30, API `0c55e9d4` 2026-12-02, no migration):** website leads link to an email-matched customer without writing to it; `PUBLIC_LIMITER` / `INTAKE_LIMITER` rate-limit bindings with separate budgets, plus 413 body caps; `/public/estimate/:token` 404s a draft and the staff preview uses `GET /api/orders/preview/:token`; changing an order's customer replaces its public token; public routes log errors and return a generic message. Turnstile is on for the lead form. See `knowledge/history/bug_fixes.md` 2026-11-30.
 
-**Customer page (audit remediation Plan 6), DEPLOYED (PR #88, API `08ba650b`, 2026-12-25; migrations 56 and 57 applied):** retry card for failed loads, confirm errors in the action bar, a confirm dialog with recorded acceptance, error boundary + 404 route, cancellation emails for removed visits, review-email opt-out. Next: Plan 7 (staff app). See `knowledge/history/` 2026-12-25.
+**Customer page (audit remediation Plan 6), DEPLOYED (PR #88, API `08ba650b`, 2026-12-25; migrations 56 and 57 applied):** retry card for failed loads, confirm errors in the action bar, a confirm dialog with recorded acceptance, error boundary + 404 route, cancellation emails for removed visits, review-email opt-out. See `knowledge/history/` 2026-12-25.
+
+**Staff app (audit remediation Plan 7), API DEPLOYED (`ac2dbf8e`, migration 58 applied, 2026-12-25), WEB NOT YET (branch `feat/staff-app` unmerged):** word and phone-digit search, unsaved order edits recovered from the device, staff names in the activity log, API timeouts and clean sign-out, visit date and overlap checks, list-limit notice. Next: Plan 8 (hardening). See `knowledge/history/` 2026-12-25.
 
 **Text size setting (Settings → Display, per device; commit `45c82de` on `feat/website-lead-form`, not
 deployed):** Default / Large / Extra large scale every font via `--font-scale`; see engine_features 2026-11-04.

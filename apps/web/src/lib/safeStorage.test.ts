@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { safeGet, safeRemove, safeSet } from './safeStorage';
+import { safeGet, safeRemove, safeSet, safeKeys } from './safeStorage';
 
 /** A working in-memory `Storage`. */
 function memoryStorage(): Storage {
@@ -52,5 +52,21 @@ describe('safeStorage', () => {
     expect(safeGet('k', null)).toBeNull();
     expect(safeSet('k', 'v', null)).toBe(false);
     expect(() => safeRemove('k', null)).not.toThrow();
+  });
+});
+
+describe('safeKeys', () => {
+  it('lists the stored keys', () => {
+    const s = memoryStorage();
+    safeSet('a', '1', s);
+    safeSet('b', '2', s);
+    expect(safeKeys(s).sort()).toEqual(['a', 'b']);
+  });
+
+  it('returns nothing when storage is blocked or missing', () => {
+    // `length` is a plain 0 on the blocked fake, so force the getter to throw too.
+    const blocked = { ...blockedStorage(), get length(): number { throw new Error('blocked'); } } as Storage;
+    expect(safeKeys(blocked)).toEqual([]);
+    expect(safeKeys(null)).toEqual([]);
   });
 });

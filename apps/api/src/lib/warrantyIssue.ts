@@ -34,6 +34,7 @@ import { formatDateLong, torontoDateISO } from './timeText';
 import { buildWarrantyCoverage } from './warranty';
 import { buildWarrantyEmailHtml } from './warrantyEmail';
 import { buildWarrantyPdf } from './warrantyPdf';
+import { currentActorEmail } from './requestActor';
 
 /** The environment bindings this module needs (a subset of `Env`). */
 export interface WarrantyEnv {
@@ -102,11 +103,13 @@ function paidInFullDate(payments: Array<{ paid_on?: string | null }> | null | un
 
 /**
  * Appends one row to the order's activity trail. Best-effort — a logging
- * failure must never mask the outcome it is describing.
+ * failure must never mask the outcome it is describing. Names the staff
+ * member when a payment they recorded triggered it; the e-Transfer
+ * webhook has no actor.
  */
 async function log(sb: SupabaseClient, orderId: string, message: string): Promise<void> {
   try {
-    await sb.from('order_logs').insert({ order_id: orderId, message });
+    await sb.from('order_logs').insert({ order_id: orderId, message, actor_email: currentActorEmail() });
   } catch {
     // Intentionally ignored.
   }

@@ -90,6 +90,8 @@ const COMPANY = [
   { company_name: 'Blinds Nisa', logo_url: null, email: 'x@y.z', phone: '', address: '', google_review_url: '' },
 ];
 const CUSTOMER_ID = '44444444-4444-4444-8444-444444444444';
+/** Always ahead of today, so the fixtures never turn into past bookings. */
+const BOOK_DATE = `${new Date().getFullYear() + 1}-08-07`;
 const ORDER_ID = '55555555-5555-4555-8555-555555555555';
 
 /** Stubs the Resend API to succeed (or fail) for one request. */
@@ -198,7 +200,7 @@ describe('POST /api/appointments (estimate)', () => {
     const res = await post('/', {
       kind: 'estimate',
       customer_id: CUSTOMER_ID,
-      appointment_date: '2026-08-07',
+      appointment_date: BOOK_DATE,
       appointment_time: '9am',
     });
     expect(res.status).toBe(400);
@@ -208,7 +210,7 @@ describe('POST /api/appointments (estimate)', () => {
     db.responses['company_settings.select'] = COMPANY;
     const res = await post('/', {
       kind: 'estimate',
-      appointment_date: '2026-08-07',
+      appointment_date: BOOK_DATE,
       appointment_time: '09:00',
     });
     expect(res.status).toBe(400);
@@ -220,7 +222,7 @@ describe('POST /api/appointments (estimate)', () => {
       kind: 'estimate',
       customer_id: CUSTOMER_ID,
       order_id: ORDER_ID,
-      appointment_date: '2026-08-07',
+      appointment_date: BOOK_DATE,
       appointment_time: '09:00',
     });
     expect(res.status).toBe(400);
@@ -235,7 +237,7 @@ describe('POST /api/appointments (estimate)', () => {
       const res = await post('/', {
         kind: 'estimate',
         customer_id: CUSTOMER_ID,
-        appointment_date: '2026-08-07',
+        appointment_date: BOOK_DATE,
         appointment_time: '09:00',
       });
       expect(res.status).toBe(200);
@@ -258,7 +260,7 @@ describe('POST /api/appointments (estimate)', () => {
     const res = await post('/', {
       kind: 'estimate',
       customer_id: CUSTOMER_ID,
-      appointment_date: '2026-08-07',
+      appointment_date: BOOK_DATE,
       appointment_time: '09:00',
     });
     expect(res.status).toBe(200);
@@ -276,7 +278,7 @@ describe('POST /api/appointments (estimate)', () => {
       const res = await post('/', {
         kind: 'estimate',
         customer_id: CUSTOMER_ID,
-        appointment_date: '2026-08-07',
+        appointment_date: BOOK_DATE,
         appointment_time: '09:00',
       });
       expect(res.status).toBe(502);
@@ -299,7 +301,7 @@ describe('POST /api/appointments (installation)', () => {
     const res = await post('/', {
       kind: 'installation',
       order_id: ORDER_ID,
-      appointment_date: '2026-08-07',
+      appointment_date: BOOK_DATE,
       appointment_time: '09:00',
     });
     expect(res.status).toBe(409);
@@ -312,7 +314,7 @@ describe('POST /api/appointments (installation)', () => {
       const res = await post('/', {
         kind: 'installation',
         order_id: ORDER_ID,
-        appointment_date: '2026-08-07',
+        appointment_date: BOOK_DATE,
         appointment_time: '09:00',
       });
       expect(res.status).toBe(200);
@@ -430,5 +432,60 @@ describe('DELETE /api/appointments/:id', () => {
   it('404 for a missing appointment', async () => {
     const res = await appointmentsApp.request('/missing', { method: 'DELETE' }, ENV);
     expect(res.status).toBe(404);
+  });
+});
+
+describe('POST /api/appointments — refused before any email', () => {
+  const json = { 'Content-Type': 'application/json' };
+  const nextYear = new Date().getFullYear() + 1;
+  const body = (over: Record<string, unknown> = {}) =>
+    JSON.stringify({
+      kind: 'estimate',
+      customer_id: CUSTOMER_ID,
+      appointment_date: `${nextYear}-06-15`,
+      appointment_time: '10:00',
+      ...over,
+    });
+  const seedCustomer = () => {
+    db.responses['company_settings.select'] = COMPANY;
+    db.responses['customers.select'] = [
+      { id: CUSTOMER_ID, first_name: 'Ann', last_name: 'Lee', email: 'ann@example.com' },
+    ];
+  };
+
+  it('400s a date that does not exist', async () => {
+    seedCustomer();
+    // No withResend stub: any email attempt would hit the real fetch and fail.
+    const res = await appointmentsApp.request('/', { method: 'POST', headers: json, body: body({ appointment_date: `${nextYear}-02-31` }) }, ENV);
+    expect(res.status).toBe(400);
+    expect(db.calls).not.toContain('appointments.insert');
+  });
+
+  it('400s a date that has passed', async () => {
+    seedCustomer();
+    const res = await appointmentsApp.request('/', { method: 'POST', headers: json, body: body({ appointment_date: '2020-01-01' }) }, ENV);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: expect.stringMatching(/passed/i) });
+    expect(db.calls).not.toContain('appointments.insert');
+  });
+
+  it('409s slot_taken when another visit overlaps, and sends nothing', async () => {
+    seedCustomer();
+    db.responses['appointments.select'] = [{ id: 'other', appointment_time: '10:30:00', status: 'confirmed' }];
+    const res = await appointmentsApp.request('/', { method: 'POST', headers: json, body: body() }, ENV);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'slot_taken' });
+    expect(db.calls).not.toContain('appointments.insert');
+  });
+
+  it('books over an overlap when force is set', async () => {
+    seedCustomer();
+    db.responses['appointments.select'] = [{ id: 'other', appointment_time: '10:30:00', status: 'confirmed' }];
+    db.responses['appointments.insert'] = [{ id: 'new' }];
+    await withResend(true, async () => {
+      const res = await appointmentsApp.request('/', { method: 'POST', headers: json, body: body({ force: true }) }, ENV);
+      expect(res.status).toBe(200);
+    });
+    expect(db.calls).toContain('appointments.insert');
   });
 });

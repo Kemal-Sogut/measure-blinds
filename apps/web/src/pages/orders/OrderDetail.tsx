@@ -160,9 +160,10 @@ import {
   applyServerFields,
   draftsFromLineItems,
   finiteOrNull,
-  serverFieldsOf,
-  type ServerItemFields,
+  serverFieldsByUid,
 } from './lineItemHydration';
+import RestoreDraftDialog from './RestoreDraftDialog';
+import { clearDraft, loadDraft, saveDraft, type StoredOrderDraft } from './orderDraftStore';
 import { canRestoreRevision, draftsFromRevision } from './restoreRevision';
 import { PriceUpdateNotice } from './PriceUpdateNotice';
 import { RevisionBanner } from './RevisionBannerCard';
@@ -787,6 +788,97 @@ export default function OrderDetail() {
     : items.length > 0;
   useLeaveGuard(dirty);
 
+  // ── Unsaved edits kept on this device (`orderDraftStore.ts`) ────
+  const [draftOffer, setDraftOffer] = useState<StoredOrderDraft | null>(null);
+  const draftLookedUp = useRef(false);
+  const draftWritten = useRef(false);
+
+  /** Copies the editor's current state to this device. */
+  function keepDraftOnDevice() {
+    draftWritten.current = saveDraft(id, {
+      savedAt: Date.now(),
+      baseVersion: loadedVersion.current ?? null,
+      customer,
+      orderDate: toIso(orderDate),
+      expiryDate: expiryDate ? toIso(expiryDate) : null,
+      title,
+      discountType,
+      discountValue,
+      items,
+      restoreFrom: restoreFrom ? { id: restoreFrom.id, rev_no: restoreFrom.rev_no } : null,
+    });
+  }
+
+  // Look for a stored copy once: a saved order after its baseline exists
+  // (so "dirty" is measured against the server's copy), a new one on mount.
+  useEffect(() => {
+    if (draftLookedUp.current || (id && savedSnapshot === null)) return;
+    draftLookedUp.current = true;
+    setDraftOffer(loadDraft(id));
+  }, [id, savedSnapshot]);
+
+  // While there are unsaved edits, keep the copy current; debounced so
+  // typing costs one write. Paused while a stored copy is on offer, which
+  // it would overwrite. `savedSnapshot` is a dependency so that edits made
+  // DURING a save, whose copy the save clears, are written again. Edits
+  // undone by hand leave nothing to recover, so the copy goes too.
+  useEffect(() => {
+    if (draftOffer) return;
+    if (!dirty) {
+      if (draftWritten.current && (!id || savedSnapshot !== null)) {
+        clearDraft(id);
+        draftWritten.current = false;
+      }
+      return;
+    }
+    const timer = window.setTimeout(keepDraftOnDevice, 800);
+    return () => window.clearTimeout(timer);
+    // `editorSnapshot` stands for every field the writer reads.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, dirty, draftOffer, editorSnapshot, savedSnapshot, restoreFrom]);
+
+  /**
+   * Puts a stored copy into the editor as unsaved edits. The next save
+   * sends the version they were made against, so a copy older than another
+   * save meets the "changed somewhere else" question instead of silently
+   * overwriting it.
+   */
+  function restoreDraft(draft: StoredOrderDraft) {
+    const draftOrderDate = fromIso(draft.orderDate);
+    const draftExpiry = draft.expiryDate ? fromIso(draft.expiryDate) : null;
+    setCustomer(draft.customer);
+    setOrderDate(draftOrderDate);
+    setExpiryDate(draftExpiry);
+    setExpiryManual(true);
+    setExpiryPreset(draftExpiry ? presetFromDates(draftOrderDate, draftExpiry) : null);
+    setTitle(draft.title);
+    setDiscountType(draft.discountType);
+    setDiscountValue(draft.discountValue);
+    // Locks and notices belong to the server: take today's, unless a
+    // pending revision restore brought its own.
+    setItems(
+      existing && !draft.restoreFrom
+        ? applyServerFields(
+            draft.items,
+            serverFieldsByUid(existing.line_items ?? [], holdsPriceLock(existing.status))
+          )
+        : draft.items
+    );
+    setSelected(new Set());
+    setRestoreFrom(draft.restoreFrom ? { ...draft.restoreFrom, dismissed: false } : null);
+    if (draft.baseVersion !== null) loadedVersion.current = draft.baseVersion;
+    // A `?customer=` link must not replace the restored customer.
+    prefillApplied.current = true;
+    draftWritten.current = true;
+    setDraftOffer(null);
+  }
+
+  /** The Discard button: the only answer that deletes a stored copy. */
+  function discardDraft() {
+    clearDraft(id);
+    setDraftOffer(null);
+  }
+
   // Restore: once the confirmed revision's copy arrives, it replaces the
   // title, discount and items (customer, dates and terms stay) as unsaved
   // edits, and is remembered for the next save.
@@ -827,12 +919,7 @@ export default function OrderDetail() {
   useEffect(() => {
     // A pending restore carries the revision's locks; the current rows' would undo them.
     if (!hydrated || !existing || restoreFrom) return;
-    const pricesFrozen = holdsPriceLock(existing.status);
-    const byUid = new Map<string, ServerItemFields>(
-      (existing.line_items ?? [])
-        .filter((li) => li.uid)
-        .map((li) => [li.uid, serverFieldsOf(li, pricesFrozen)])
-    );
+    const byUid = serverFieldsByUid(existing.line_items ?? [], holdsPriceLock(existing.status));
     setItems((list) => applyServerFields(list, byUid));
   }, [existing, hydrated, restoreFrom]);
 
@@ -1273,6 +1360,9 @@ export default function OrderDetail() {
       toast.error(payload);
       return null;
     }
+    // Up to date before the request: a rejected session signs out and
+    // unmounts this page before the debounced copy would be written.
+    if (dirty) keepDraftOnDevice();
     try {
       const updateInput = withExpectedVersion(
         restoreFrom ? { ...payload, restore_from_revision: restoreFrom.id } : payload,
@@ -1283,6 +1373,7 @@ export default function OrderDetail() {
         ? await updateMut.mutateAsync({ id, input: updateInput })
         : await createMut.mutateAsync(payload);
       setSavedSnapshot(snapshotAtSave);
+      clearDraft(id); // the server has these edits now
       loadedVersion.current = saved.content_version;
       setRestoreFrom(null);
       // A save ends any dismissal; the Worker drops its acknowledgement
@@ -1555,6 +1646,7 @@ export default function OrderDetail() {
     if (!ok) return;
     try {
       await deleteMut.mutateAsync(id);
+      clearDraft(id);
       toast.success('Order deleted.');
       navigate('/');
     } catch (e) {
@@ -3599,6 +3691,7 @@ export default function OrderDetail() {
         );
       })()}
 
+      <RestoreDraftDialog draft={draftOffer} onRestore={restoreDraft} onDiscard={discardDraft} />
     </div>
 
   );

@@ -15,13 +15,14 @@
 
 import { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'react-hot-toast';
 import ErrorBoundary from './components/ErrorBoundary';
 import ProtectedRoute from './components/ProtectedRoute';
 import Layout from './components/Layout';
 import { ConfirmProvider } from './components/ui';
 import { useAuth } from './hooks';
+import { queryClient } from './lib/queryClient';
 import './App.css';
 
 const Login = lazy(() => import('./pages/Login'));
@@ -60,15 +61,6 @@ const CustomerView = lazy(() => import('./pages/customer-view/CustomerView'));
 const CustomerPortal = lazy(() => import('./pages/customer-view/CustomerPortal'));
 const EmailPreferences = lazy(() => import('./pages/customer-view/EmailPreferences'));
 const AppointmentView = lazy(() => import('./pages/customer-view/AppointmentView'));
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      retry: 2, // field-use resilience: transient network errors retry twice
-      staleTime: 1000 * 60 * 5, // 5 minutes
-    },
-  },
-});
 
 /** Neutral splash shown while a lazy page chunk loads. */
 function PageFallback() {

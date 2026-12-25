@@ -49,7 +49,18 @@ export default function OrderActivityLog({ orderId }: { orderId: string }) {
                 className={`flex justify-between gap-3 rounded-md px-2 py-1 text-13px ${log.source === 'customer' ? 'bg-info-tint' : ''
                   }`}
               >
-                <span className="min-w-0 break-words text-text-secondary">{log.message}</span>
+                {/*
+                  The actor goes INSIDE the text column as its own line —
+                  never as a third sibling in this flex row, where a long
+                  address would take the width from the message
+                  (AI_GUIDELINES §11). `truncate` needs the `block`.
+                */}
+                <span className="min-w-0 break-words text-text-secondary">
+                  {log.message}
+                  {log.actor_email && (
+                    <span className="block truncate text-11px text-text-muted">{log.actor_email}</span>
+                  )}
+                </span>
                 <span className="shrink-0 whitespace-nowrap font-mono text-xs text-text-muted">
                   {format(new Date(log.created_at), 'MMM d, yyyy HH:mm')}
                 </span>

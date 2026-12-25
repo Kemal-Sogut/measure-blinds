@@ -17,6 +17,8 @@ import { Card, CardBody } from '../../components/ui';
 import { useCustomerSearch } from '../../hooks/useCustomers';
 import { displayName } from '../../lib/customerName';
 import type { Customer } from '../../types';
+import ListCapNotice from '../../components/ListCapNotice';
+import { CUSTOMER_LIST_CAP } from '../../lib/listCap';
 
 /**
  * Up to two initials for the row avatar. Falls back to a single letter
@@ -87,6 +89,11 @@ export default function CustomerList() {
 
         {isLoading && <ListSkeleton />}
         {error && <p className="text-danger">{error.message}</p>}
+        {customers && (
+          <ListCapNotice shown={customers.length} cap={CUSTOMER_LIST_CAP}>
+            Showing the first {CUSTOMER_LIST_CAP} customers, A–Z. Search to find anyone not listed.
+          </ListCapNotice>
+        )}
         {customers && customers.length === 0 && (
           <EmptyState
             title={term ? 'No customers match your search' : 'No customers yet'}
