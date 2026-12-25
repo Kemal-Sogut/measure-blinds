@@ -24,7 +24,9 @@ conflict dialog).
 
 **Plan 6 (customer page) is DEPLOYED: PR #88 (merged 2026-12-25; web auto-deployed on merge, API Worker `08ba650b` deployed the same day from `origin/main` `f93d9cc`); migrations 56 (`confirm_evidence`) and 57 (`review_opt_out`) applied.** See `knowledge/history/` 2026-12-25 (both files).
 
-**Plan 7 (staff app) is DEPLOYED: PR #90 (merged 2026-12-25; web auto-deployed on merge, API Worker `ac2dbf8e` deployed the same day); migration 58 (`customer_phone_digits`) applied.** See `knowledge/history/` 2026-12-25 (both files). Next: Plan 8 (hardening).
+**Plan 7 (staff app) is DEPLOYED: PR #90 (merged 2026-12-25; web auto-deployed on merge, API Worker `ac2dbf8e` deployed the same day); migration 58 (`customer_phone_digits`) applied.** See `knowledge/history/` 2026-12-25 (both files).
+
+**Hardening (audit remediation Plan 8) is BUILT on `feat/hardening`, NOT merged or deployed; migration 59 (`company_assets_limits`) NOT applied.** Left: the owner's backup setup (R2 bucket, `age` key, six GitHub secrets), API deploy, merge, one backup run and restore test, then switch the CSP from report-only to enforcing. See `knowledge/history/` 2026-12-25.
 
 **Branch `feat/back-history-orders-home` (web only, not deployed):** the back chevron follows browser history, and
 Orders is the home screen (Estimates moved to `/estimates`). See `knowledge/history/engine_features.md` 2026-12-25.
