@@ -1,5 +1,16 @@
 # Engine Features / Feature History
 
+## 2026-12-25 — Back chevron follows browser history; Orders is the home screen
+Branch `feat/back-history-orders-home`, web only, not deployed.
+- **Back:** the `PageHeader` chevron does what the browser's Back does (`lib/backNavigation.ts` `shouldGoBack`, then
+  `navigate(-1)`), including back through Inbox/Leads/Notifications filters and pages. `backTo` is now only the
+  fallback for a page opened directly (React Router's `history.state.idx` is 0 or missing). The chevron stays a real
+  link, so the unsaved-edits prompt (`useLeaveGuard`) still fires on it; the browser's own Back is still not guarded.
+- **Home:** `/` redirects to `/orders`; Estimates moved from `/` to `/estimates`. Sidebar order is Orders, Estimates, ...
+  The order editor's fallback and its after-delete destination are Orders once confirmed, Estimates before.
+- **Verified** in a harness running the real app with `fetch` stubbed: navigation at 1280 px, Orders and the phone
+  menu at 375 px.
+
 ## 2026-12-25 — Unsaved order edits recovered; who did what; overlap question; list-limit notice
 Branch `feat/staff-app` (audit Plan 7, Tasks 2, 3, 4 and part of 6), web + api. DEPLOYED 2026-12-25 (PR #90, API Worker `ac2dbf8e`, web auto-deployed on merge).
 - **Unsaved edits** (`pages/orders/orderDraftStore.ts`, `RestoreDraftDialog.tsx`): while an order has unsaved edits

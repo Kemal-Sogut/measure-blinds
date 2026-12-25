@@ -168,7 +168,7 @@ import { canRestoreRevision, draftsFromRevision } from './restoreRevision';
 import { PriceUpdateNotice } from './PriceUpdateNotice';
 import { RevisionBanner } from './RevisionBannerCard';
 import { canSendUpdate } from './revisionBanner';
-import { holdsPriceLock } from '../../lib/orderStatus';
+import { holdsPriceLock, isConfirmedStatus } from '../../lib/orderStatus';
 import { MaterialUsageDialog, MaterialUsageTrigger } from './MaterialUsageDialog';
 import { summarizeMaterialUsage } from './materialUsage';
 import { applyBulkPatch, type BulkEditState } from './lineItemBulk';
@@ -1038,6 +1038,8 @@ export default function OrderDetail() {
   const materialUsage = useMemo(() => summarizeMaterialUsage(items, catalogs), [items, catalogs]);
 
   const status = existing?.status ?? 'draft';
+  /** The list this record belongs to: Orders once confirmed, Estimates before. */
+  const listPath = isConfirmedStatus(status) ? '/orders' : '/estimates';
   /**
    * Visible items still incomplete — they price at $0, so the running
    * total leaves them out and says so. Hidden ones are already outside
@@ -1648,7 +1650,7 @@ export default function OrderDetail() {
       await deleteMut.mutateAsync(id);
       clearDraft(id);
       toast.success('Order deleted.');
-      navigate('/');
+      navigate(listPath);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Delete failed.');
     }
@@ -2862,7 +2864,7 @@ export default function OrderDetail() {
         <PageHeader
           title={id ? existing?.order_number ?? 'Order' : 'New Order'}
           titleAdornment={id ? <CustomerViewedEye order={existing} /> : undefined}
-          backTo="/"
+          backTo={listPath}
           right={
             <span className="flex items-center gap-2">
               <span className="hidden sm:inline-flex xl:hidden">

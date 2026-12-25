@@ -2,9 +2,9 @@
 // Copyright (c) 2026 Blinds Nisa. All rights reserved.
 
 /**
- * Orders page (`/orders`) — confirmed orders only, awaiting payment
+ * Orders page (`/orders`, the app's home screen) — confirmed orders only, awaiting payment
  * through installed (spec 2026-10-20 rev. 2026-10-22). Estimates live on
- * the Estimates page at `/`; an order is born by confirming one, so this
+ * the Estimates page at `/estimates`; an order is born by confirming one, so this
  * page has no create action. Segmented tabs (All = every confirmed stage
  * via `status=confirmed` / Awaiting Payment / In Progress / Ready /
  * Installed) and debounced search feed either stacked cards (<lg) or the

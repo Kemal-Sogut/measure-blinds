@@ -92,15 +92,15 @@ export default function App() {
             {/* Auth */}
             <Route path="/login" element={<Login />} />
 
-            {/* Orders are the app's home screen */}
-            <Route path="/" element={guard(<Layout><EstimatesPage /></Layout>)} />
+            {/* Orders are the app's home screen; "/" has no page of its own */}
+            <Route path="/" element={<Navigate to="/orders" replace />} />
 
             {/* Customers */}
             <Route path="/customers" element={guard(<Layout><CustomerList /></Layout>)} />
             <Route path="/customers/new" element={guard(<Layout><CustomerForm /></Layout>)} />
             <Route path="/customers/:id" element={guard(<Layout><CustomerForm /></Layout>)} />
 
-            {/* Orders — the list itself lives at "/", so /orders folds into it */}
+            {/* Orders — confirmed work only */}
             <Route path="/orders" element={guard(<Layout><OrderList /></Layout>)} />
             <Route path="/orders/new" element={guard(<Layout><OrderDetail /></Layout>)} />
             {/* Ids (notifications, calendar, inbox, old links) redirect to the canonical URL */}
@@ -124,8 +124,8 @@ export default function App() {
             {/* Website leads (Free Estimate form submissions) */}
             <Route path="/leads" element={guard(<Layout><LeadsPage /></Layout>)} />
 
-            {/* Legacy /estimates paths map onto the order screens */}
-            <Route path="/estimates" element={<Navigate to="/" replace />} />
+            {/* Estimates grouped by customer; a single estimate opens on the order screens */}
+            <Route path="/estimates" element={guard(<Layout><EstimatesPage /></Layout>)} />
             <Route path="/estimates/new" element={guard(<Layout><OrderDetail /></Layout>)} />
             <Route path="/estimates/:id" element={guard(<Layout><LegacyOrderRedirect /></Layout>)} />
 

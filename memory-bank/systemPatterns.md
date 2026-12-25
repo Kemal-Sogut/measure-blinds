@@ -354,8 +354,10 @@ section as the reference implementation for future collapsible UI.
 
 ## Estimates, orders and the customer link (2026-10-22)
 - An estimate and an order are the SAME `orders` row; "order" means a confirmed stage
-  (awaiting_payment → installed). The Estimates page shows every row grouped by customer; the
-  Orders page shows confirmed rows only.
+  (awaiting_payment → installed). The Estimates page (`/estimates`) shows every row grouped by
+  customer; the Orders page (`/orders`, the home screen, `/` redirects to it) shows confirmed rows only.
+- The `PageHeader` chevron follows browser history (`lib/backNavigation.ts`); `backTo` is only the fallback for a
+  page opened directly.
 - Grouping happens server-side (`lib/orderGroups.ts`, `GET /api/orders/grouped`): customers
   ordered by their newest row's `created_at`. `applyListFilters` in `orders.ts` is shared by
   the flat and grouped lists so both match the same rows.

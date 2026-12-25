@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Blinds Nisa. All rights reserved.
 
 /**
- * Estimates page — the app's home screen at `/` (spec 2026-10-20 rev.
- * 2026-10-22). Every estimate grouped under its customer
+ * Estimates page (`/estimates`; the home screen until 2026-12-25, when
+ * Orders took over — spec 2026-10-20 rev. 2026-10-22). Every estimate grouped under its customer
  * (`GET /api/orders/grouped`), customers ordered by the creation date of
  * their newest estimate so a new estimate always puts its customer on
  * top. Each customer is a collapsible `EstimateGroup`, collapsed by

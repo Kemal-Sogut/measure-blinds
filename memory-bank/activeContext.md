@@ -26,6 +26,9 @@ conflict dialog).
 
 **Plan 7 (staff app) is DEPLOYED: PR #90 (merged 2026-12-25; web auto-deployed on merge, API Worker `ac2dbf8e` deployed the same day); migration 58 (`customer_phone_digits`) applied.** See `knowledge/history/` 2026-12-25 (both files). Next: Plan 8 (hardening).
 
+**Branch `feat/back-history-orders-home` (web only, not deployed):** the back chevron follows browser history, and
+Orders is the home screen (Estimates moved to `/estimates`). See `knowledge/history/engine_features.md` 2026-12-25.
+
 **Also on this branch (commit `45c82de`):** Settings → Display → **Text size** (per device; Default / Large / Extra
 large). All `text-[Npx]` classes became scaled `text-Npx` tokens. Never add a new `text-[Npx]`; see systemPatterns
 "Font sizes scale from one variable".
