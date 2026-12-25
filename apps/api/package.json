@@ -10,17 +10,17 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.49.0",
-    "hono": "^4.7.0",
-    "jose": "^6.0.0",
+    "@supabase/supabase-js": "^2.121.0",
+    "hono": "^4.13.28",
+    "jose": "^6.3.1",
     "pdf-lib": "^1.17.1",
     "postal-mime": "2.7.6",
-    "zod": "^3.25.0"
+    "zod": "^3.25.76"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20250620.0",
+    "@cloudflare/workers-types": "^4.20260702.1",
     "typescript": "~6.0.2",
-    "vitest": "^3.2.0",
-    "wrangler": "^4.20.0"
+    "vitest": "^3.2.7",
+    "wrangler": "^4.177.0"
   }
 }
