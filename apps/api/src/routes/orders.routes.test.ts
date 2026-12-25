@@ -3897,7 +3897,7 @@ describe('POST /:id/unconfirm', () => {
     db.responses['payments.count'] = [0];
     const res = await ordersApp.request('/u1/unconfirm', { method: 'POST' }, ENV);
     expect(res.status).toBe(200);
-    expect(db.updatePayloads.orders?.[0]).toMatchObject({ status: 'sent', confirmed_at: null });
+    expect(db.updatePayloads.orders?.[0]).toMatchObject({ status: 'sent', confirmed_at: null, terms_accepted_at: null, confirmed_ip: null });
     // The status half of the rule is re-applied as a database guard.
     expect(db.filters).toContainEqual(['orders', 'eq', ['status', 'awaiting_payment']]);
   });

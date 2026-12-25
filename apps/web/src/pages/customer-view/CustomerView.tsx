@@ -45,8 +45,10 @@
  * Confirm is gated on an explicit "I have read and agree to the Terms &
  * Conditions" tick whenever the payload carries terms — the tick sits in
  * the fixed confirm bar and links to the (collapsed) terms section. Shops
- * with no terms configured keep the ungated button; the gate is UI-side,
- * so the acceptance is not recorded on the order row.
+ * with no terms configured keep the ungated button. The gate is UI-side;
+ * the tick is sent with the confirm and recorded as `terms_accepted_at`.
+ * Confirming then takes a second, deliberate tap in a dialog that restates
+ * the total and deposit (`confirmCopy.ts`).
  *
  * The confirm POST is rate-limited server-side and succeeds exactly
  * once; a 409 flips the UI into the confirmed state. A confirmation can
@@ -95,6 +97,8 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import PaymentSection from '../../components/PaymentSection';
 import OrderProgress from './OrderProgress';
 import CancellationRequest from './CancellationRequest';
+import { useConfirm } from '../../components/ui';
+import { confirmSummary } from './confirmCopy';
 import LoadFailureCard from './LoadFailureCard';
 import { classifyLoadFailure, type LoadFailure } from './loadFailure';
 import EditRequestDialog from './EditRequestDialog';
@@ -525,6 +529,10 @@ export default function CustomerView({
   // page renders identically, but nothing here may mutate the order or
   // pollute the activity trail with an office visit.
   const preview = searchParams.get('preview') === '1';
+  // The app-wide dialog (`ConfirmProvider` wraps every route, public ones
+  // included). Named `askConfirm` because "confirm" already means the
+  // customer's own action on this page.
+  const askConfirm = useConfirm();
 
   // One-shot guard for the view ping. React StrictMode mounts effects
   // twice in development, and the ping must not fire twice.
@@ -640,7 +648,8 @@ export default function CustomerView({
   }, [preview, token]);
 
   /**
-   * POSTs the one-shot confirm. Success and 409 ("already confirmed")
+   * Asks the customer to confirm in a dialog that restates the total and
+   * the deposit, then POSTs the one-shot confirm. Success and 409 ("already confirmed")
    * are treated identically — both mean the confirmation exists, so the
    * page simply re-reads the server's version of the truth and the
    * reload flips it into the confirmed layout. A 409 with
@@ -656,6 +665,15 @@ export default function CustomerView({
     // Belt-and-braces with the disabled button: the terms tick is the
     // customer's assent, so nothing may POST without it.
     if (estimate?.terms && !termsAccepted) return;
+    if (!estimate) return;
+    const sure = await askConfirm({
+      title: 'Confirm this estimate?',
+      message: confirmSummary(Number(estimate.total), estimate.deposit_due),
+      confirmLabel: 'Yes, place my order',
+      cancelLabel: 'Not yet',
+      tone: 'primary',
+    });
+    if (!sure) return;
     setConfirming(true);
     setActionError(null);
     setActionNotice(null);
@@ -664,7 +682,12 @@ export default function CustomerView({
       const res = await fetch(`${API_URL}/public/estimate/${token}/confirm`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rev_no: estimate?.revision?.rev_no }),
+        body: JSON.stringify({
+          rev_no: estimate.revision?.rev_no,
+          // Sent only when the order HAS terms and the box is ticked; the
+          // Worker stamps `terms_accepted_at` from it.
+          ...(estimate.terms && termsAccepted ? { terms_accepted: true } : {}),
+        }),
       });
       const body = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;
       const closed = maintenanceMessage(res, body);
