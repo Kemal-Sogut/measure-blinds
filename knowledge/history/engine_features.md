@@ -1,7 +1,7 @@
 # Engine Features / Feature History
 
 ## 2026-12-25 — Unsaved order edits recovered; who did what; overlap question; list-limit notice
-Branch `feat/staff-app` (audit Plan 7, Tasks 2, 3, 4 and part of 6), web + api. API Worker `ac2dbf8e` deployed 2026-12-25 from this branch; web goes live when the PR merges.
+Branch `feat/staff-app` (audit Plan 7, Tasks 2, 3, 4 and part of 6), web + api. DEPLOYED 2026-12-25 (PR #90, API Worker `ac2dbf8e`, web auto-deployed on merge).
 - **Unsaved edits** (`pages/orders/orderDraftStore.ts`, `RestoreDraftDialog.tsx`): while an order has unsaved edits
   they are copied to `localStorage` 0.8 s after the last change and again just before a save, and offered back when the
   order is reopened. Owner's decisions: only the Discard button deletes the copy (the dialog has no X and ignores
