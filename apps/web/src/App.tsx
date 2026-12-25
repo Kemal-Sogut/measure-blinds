@@ -58,6 +58,7 @@ const EmailRules = lazy(() => import('./pages/settings/EmailRules'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 const CustomerView = lazy(() => import('./pages/customer-view/CustomerView'));
 const CustomerPortal = lazy(() => import('./pages/customer-view/CustomerPortal'));
+const EmailPreferences = lazy(() => import('./pages/customer-view/EmailPreferences'));
 const AppointmentView = lazy(() => import('./pages/customer-view/AppointmentView'));
 
 const queryClient = new QueryClient({
@@ -156,6 +157,7 @@ export default function App() {
             {/* Customer link: every live estimate and order for one customer */}
             <Route path="/c/:token/*" element={<CustomerPortal />} />
             <Route path="/appointment/:token" element={<AppointmentView />} />
+            <Route path="/email-preferences/:token" element={<EmailPreferences />} />
             {/* Staff order URL: /<customer-slug>/<order-number>[/<sub>] — React Router
                 ranks static segments first, so every route above still wins. */}
             <Route path="/:customerSlug/:orderNumber" element={guard(<Layout><OrderByNumberRoute /></Layout>)} />

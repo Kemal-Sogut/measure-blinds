@@ -110,3 +110,30 @@ describe('GET /public/customer/:token', () => {
     expect(data.items[0].public_token).toBe(db.orderUpdates[0].public_token);
   });
 });
+
+describe('POST /public/customer/:token/review-opt-out', () => {
+  const post = (path: string) => publicCustomerApp.request(path, { method: 'POST' }, ENV);
+
+  it('404s a malformed token', async () => {
+    expect((await post('/not-a-uuid/review-opt-out')).status).toBe(404);
+  });
+
+  it('404s an unknown token', async () => {
+    db.customer = null;
+    expect((await post(`/${TOKEN}/review-opt-out`)).status).toBe(404);
+  });
+
+  it('stamps review_opt_out_at for the customer behind the token', async () => {
+    const res = await post(`/${TOKEN}/review-opt-out`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ data: { ok: true } });
+    expect(db.orderUpdates).toEqual([{ review_opt_out_at: expect.any(String) }]);
+  });
+
+  it('writes nothing for a customer who already opted out', async () => {
+    db.customer = { id: 'c1', first_name: 'Jane', review_opt_out_at: '2026-11-01T00:00:00.000Z' };
+    const res = await post(`/${TOKEN}/review-opt-out`);
+    expect(res.status).toBe(200);
+    expect(db.orderUpdates).toHaveLength(0);
+  });
+});

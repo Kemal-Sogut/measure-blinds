@@ -11,7 +11,9 @@
  *   2. Review requests — orders marked installed 2+ days ago (Toronto
  *      calendar date of installed_at) get the Google-review email once
  *      (orders.review_request_sent_at dedup), only when the company has
- *      a google_review_url configured.
+ *      a google_review_url configured and the customer has not switched
+ *      these emails off (customers.review_opt_out_at). Each one carries
+ *      the link to do so.
  *
  * Every send is per-row best-effort: a failure is logged and the dedup
  * stamp is NOT written, so the next run retries just that row.
@@ -25,6 +27,7 @@ import {
   buildInstallReminderHtml,
   buildReviewRequestHtml,
 } from './email';
+import { ensureCustomerToken } from './customerLink';
 import { scheduleWindow, torontoDateISO, customerLocation } from './timeText';
 
 /** Env subset the jobs need (matches the Worker Env). */
@@ -34,6 +37,8 @@ interface JobsEnv {
   RESEND_API_KEY: string;
   RESEND_FROM?: string;
   RESEND_REPLY_TO?: string;
+  /** Web app origin; the review email's opt-out link is built on it. */
+  APP_URL: string;
 }
 
 /** How many of each email the run actually sent. */
@@ -122,8 +127,12 @@ export async function runDailyEmailJobs(env: JobsEnv): Promise<DailyJobsResult> 
     for (const order of (installed ?? []) as Array<Record<string, any>>) {
       const installedDay = torontoDateISO(0, new Date(order.installed_at as string));
       const email = order.customer?.email;
-      if (installedDay > cutoff || !email || order.customer?.deleted_at) continue;
+      // Skipped: not due yet, nobody to write to, a soft-deleted customer,
+      // or one who switched these emails off (migration 57).
+      if (installedDay > cutoff || !email || order.customer?.deleted_at || order.customer?.review_opt_out_at) continue;
       try {
+        // Best effort: without a token the email still goes, minus the link.
+        const linkToken = await ensureCustomerToken(sb, order.customer.id).catch(() => null);
         await sendEmail(env, {
           to: email,
           subject: `How do your new blinds look?`,
@@ -131,6 +140,7 @@ export async function runDailyEmailJobs(env: JobsEnv): Promise<DailyJobsResult> 
             company: brand,
             customerFirstName: order.customer?.first_name ?? '',
             reviewUrl,
+            unsubscribeUrl: linkToken ? `${env.APP_URL}/email-preferences/${linkToken}` : undefined,
           }),
         });
         await sb

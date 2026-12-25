@@ -572,3 +572,21 @@ describe('estimateEmailSubject', () => {
     );
   });
 });
+
+describe('buildReviewRequestHtml — opt-out link', () => {
+  const base = {
+    company: { name: 'Blinds Nisa', email: 'info@blindsnisa.com' },
+    customerFirstName: 'Ann',
+    reviewUrl: 'https://g.page/r/example/review',
+  };
+
+  it('includes the stop link when one is given', () => {
+    const html = buildReviewRequestHtml({ ...base, unsubscribeUrl: 'https://app.example/email-preferences/abc' });
+    expect(html).toContain('href="https://app.example/email-preferences/abc"');
+    expect(html).toContain('Stop these emails');
+  });
+
+  it('omits the line when no link is given', () => {
+    expect(buildReviewRequestHtml(base)).not.toContain('Stop these emails');
+  });
+});
