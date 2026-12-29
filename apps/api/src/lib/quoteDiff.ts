@@ -25,6 +25,8 @@ import { toPublicQuoteFields, type PublicQuote, type PublicQuoteLine } from './p
  *   because hidden items are not part of a {@link PublicQuote}).
  * - `item_changed`: a line on both sides differs in one field; `from` and
  *   `to` are already formatted for display (e.g. `150 cm`, `$312.00`).
+ *   `line` is the item's position in the live quote: two items can share a
+ *   label, so counting items must go by `line`, never by `item`.
  * - `order_changed`: an order-level field differs. For `Terms` the values
  *   are the literal `"updated"` so the long text is never quoted. The
  *   generic `Other details` change (empty `from` / `to`) stands for a
@@ -32,7 +34,7 @@ import { toPublicQuoteFields, type PublicQuote, type PublicQuoteLine } from './p
  */
 export type QuoteChange =
   | { kind: 'item_added' | 'item_removed'; item: string }
-  | { kind: 'item_changed'; item: string; field: string; from: string; to: string }
+  | { kind: 'item_changed'; item: string; line: number; field: string; from: string; to: string }
   | { kind: 'order_changed'; field: string; from: string; to: string };
 
 /** Shown for a null, empty or missing value so a change never reads blank. */
@@ -244,7 +246,7 @@ export function diffQuotes(sent: PublicQuote, live: PublicQuote): QuoteChange[] 
     for (const field of LINE_FIELDS) {
       const from = field.format(before);
       const to = field.format(line);
-      if (from !== to) changes.push({ kind: 'item_changed', item, field: field.label, from, to });
+      if (from !== to) changes.push({ kind: 'item_changed', item, line: liveIndex, field: field.label, from, to });
     }
   }
   for (const { line, index } of removed) {

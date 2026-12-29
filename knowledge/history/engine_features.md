@@ -1,5 +1,21 @@
 # Engine Features / Feature History
 
+## 2026-12-25 — Updated-estimate email groups its changes
+Branch `feat/grouped-change-email`, api only, no migration. NOT deployed.
+- **Why:** the email listed the first 5 raw field changes and then "and 112 more". A fabric change on 30 blinds is 60
+  raw changes, so the list hid what mattered.
+- **What:** `lib/changeSummary.ts` `summarizeChanges` turns `diffQuotes` output into at most 7 lines: total (bold),
+  discount, added and removed items (3 named, then "and N more"), the same change on many items as one line
+  ("Fabric changed on 30 items: A → B", two at most), then "Also updated: sizes on 3 items, …". One or two changes stay
+  exact. Line totals are left out when the order total moved, else "Prices updated on N items". Text over 80 characters
+  is never quoted.
+- `item_changed` now carries `line` (position in the live quote), because two items can share a label and must count
+  as two. `changeLinesForEmail` / `MAX_EMAIL_CHANGE_LINES` are gone.
+- **Unchanged:** the staff "changes not sent" banner keeps the detailed `describeChange` list.
+- **Verified:** api tests and type check; the rendered email in a browser with worst-case content at 375, 768 and
+  1280 px (no sideways scroll). Not checked in real mail clients. Known and older than this change: the shared email
+  card scrolls sideways slightly between 601 and 663 px wide.
+
 ## 2026-12-25 — Browser security headers, automatic checks, nightly backup, safer deploys
 Branch `feat/hardening` (audit Plan 8, Tasks 1 and 3-7), DEPLOYED 2026-12-25 (PR #93, API Worker `421a4f88`).
 - **Headers** (`apps/web/public/_headers`): framing refused, nosniff, referrer and permissions policies, `noindex`

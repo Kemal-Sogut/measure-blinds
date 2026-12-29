@@ -22,7 +22,7 @@
  * state untouched when a send fails.
  */
 
-import { changeLinesForEmail, isUpdateEmail } from './estimateEmailChanges';
+import { isUpdateEmail } from './estimateEmailChanges';
 
 export { isUpdateEmail };
 
@@ -338,10 +338,10 @@ export interface EstimateEmailLine {
   /** The estimate's optional title (migration 47); null prints nothing after the number. */
   title: string | null;
   /**
-   * What changed since the customer last held this estimate, as described
-   * lines (`describeChange`). `undefined` = a new estimate (first send);
+   * What changed since the customer last held this estimate, as grouped
+   * lines (`summarizeChanges`, at most seven). `undefined` = a new estimate (first send);
    * `[]` = re-announced unchanged; non-empty = updated, and the lines are
-   * listed under the row (at most five, then "and {m} more").
+   * listed under the row, a leading "Total: " line in bold.
    */
   changes?: string[];
 }
@@ -373,15 +373,20 @@ export interface EstimatesEmailInputs {
 /**
  * One checklist row of the estimates email: order number and title, then
  * - when the estimate is an update - an "Updated" tag and its change
- * lines (capped, escaped). Rows with `changes` undefined or empty render
+ * lines (already grouped by `summarizeChanges`; escaped here, total in bold).
+ * `word-break:break-word` keeps a long unbroken name from widening the
+ * table past a phone screen. Rows with `changes` undefined or empty render
  * exactly as before.
  */
 function estimateRowHtml(e: EstimateEmailLine): string {
   const head = `<strong>${escapeHtml(e.order_number)}</strong>${e.title ? ` &mdash; ${escapeHtml(e.title)}` : ''}`;
   if (!e.changes?.length) return head;
   const tag = ` <span style="display:inline-block;margin-left:6px;padding:1px 8px;border-radius:10px;background:${C.tintBg};font-size:11px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;color:${C.accent};">Updated</span>`;
-  const lines = changeLinesForEmail(e.changes)
-    .map((l) => `<div style="font-size:13px;line-height:1.5;color:${C.faint};">${escapeHtml(l)}</div>`)
+  const lines = e.changes
+    .map((l, n) => {
+      const style = n === 0 && l.startsWith('Total: ') ? `font-weight:600;color:${C.heading}` : `color:${C.faint}`;
+      return `<div style="font-size:13px;line-height:1.5;word-break:break-word;${style};">${escapeHtml(l)}</div>`;
+    })
     .join('');
   return `${head}${tag}<div style="margin-top:4px;">${lines}</div>`;
 }
@@ -417,7 +422,7 @@ function estimateRowHtml(e: EstimateEmailLine): string {
  * already held. When EVERY named estimate is one ({@link isUpdateEmail})
  * the heading and intro say "updated"; in a mixed send the "ready" copy
  * stays and only the changed rows get an "Updated" tag plus their change
- * lines (at most five each, then "and {m} more", all escaped).
+ * lines (grouped by `summarizeChanges`, all escaped).
  *
  * NO ATTACHMENT: this email carries no PDF and must never promise one —
  * the customer link is the single place the estimates are read.

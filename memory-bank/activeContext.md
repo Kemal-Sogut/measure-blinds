@@ -6,6 +6,9 @@
 
 ## Where things stand
 
+**Grouped changes in the updated-estimate email (branch `feat/grouped-change-email`, api only, NOT deployed):** see
+`knowledge/history/engine_features.md` 2026-12-25. Needs a manual API deploy.
+
 **Audit remediation in progress; Plan 1 (access lock-down) is deployed (2026-11-17, API Worker `fae237da`, PR #76,
 migration 54 applied):** `/api/*` requires a `profiles` row, client-role table access is gone, CORS is exact-match,
 Supabase sign-ups are off. See `knowledge/history/bug_fixes.md` 2026-11-17.
@@ -93,7 +96,7 @@ serves the latest snapshot while the estimate is `sent`/`expired` (live again fr
 `awaiting_payment`; orders sent before this shipped have no revision and stay live), the staff
 order page shows a banner of what has NOT been sent ("3 changes not sent to the customer";
 on confirmed orders "Customer confirmed Rev N — current estimate differs"), and re-sending
-emails an "updated" message listing up to 5 changes. Revisions are cut
+emails an "updated" message with the changes grouped into at most 7 lines. Revisions are cut
 on a send only when something customer-visible changed; every former `stampQuotedFigures` call
 now goes through `stampSent`, so the migration-48 price notices are unchanged and reset
 together with revisions. Staff can restore an earlier revision as an unsent edit

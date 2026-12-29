@@ -478,25 +478,19 @@ describe('buildEstimatesEmailHtml: updated estimates', () => {
     expect(html).not.toContain('<b>Lounge');
   });
 
-  it('shows at most 5 change lines, then "and {m} more"', () => {
-    const changes = Array.from({ length: 8 }, (_, n) => `Change number ${n + 1}`);
+  it('prints every line it is given, a leading total in bold', () => {
     const html = buildEstimatesEmailHtml({
       ...base,
-      estimates: [{ order_number: 'M2010-126', title: null, changes }],
+      estimates: [
+        {
+          order_number: 'M2010-126',
+          title: null,
+          changes: ['Total: $100.00 → $120.00', 'Fabric changed on 30 items: Linen → Grey'],
+        },
+      ],
     });
-    expect(html).toContain('Change number 5');
-    expect(html).not.toContain('Change number 6');
-    expect(html).toContain('and 3 more');
-  });
-
-  it('shows all of exactly 5 change lines with no "more" line', () => {
-    const changes = Array.from({ length: 5 }, (_, n) => `Change number ${n + 1}`);
-    const html = buildEstimatesEmailHtml({
-      ...base,
-      estimates: [{ order_number: 'M2010-126', title: null, changes }],
-    });
-    expect(html).toContain('Change number 5');
-    expect(html).not.toContain(' more');
+    expect(html).toMatch(/font-weight:600;color:[^;]+;">Total: \$100\.00 → \$120\.00</);
+    expect(html).toContain('Fabric changed on 30 items: Linen → Grey');
   });
 });
 
