@@ -397,7 +397,8 @@ section as the reference implementation for future collapsible UI.
   quote; `lib/quoteDiff.ts` diffs two of them (hidden items count as removed/added; named
   fields incl. Room and Was price; any other difference of the canonical public quote, line
   order included, is one "Other details updated", so a different snapshot is never "no
-  changes"); `lib/estimateEmailChanges.ts` + `email.ts` render up to 5 change lines and an
+  changes"); `lib/estimateEmailChanges.ts` + `email.ts` render the grouped lines of
+  `lib/changeSummary.ts` (at most 7, counted by item position, never by label) and an
   "updated" heading/subject when every named estimate is an update (sent rows, and drafts that
   already have revision history). Web `revisionBanner.ts` / `RevisionBannerCard.tsx` is the
   staff banner: "N changes not sent to the customer" (+ Send update) on `sent`/`expired`;

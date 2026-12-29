@@ -7,24 +7,20 @@
  *
  * Two halves, kept apart so the template stays free of Supabase:
  *
- *   1. PURE copy helpers ({@link isUpdateEmail}, {@link changeLinesForEmail})
- *      that `email.ts` renders from.
+ *   1. The PURE copy helper {@link isUpdateEmail} that `email.ts` words
+ *      the email from.
  *   2. {@link readAnnouncedChanges} / {@link readRevisedDraftChanges}, the
  *      READ-ONLY lookups the send runs before the email goes out. They
  *      diff each already-`sent` estimate (and each draft that already has
  *      revision history) against its latest revision and write nothing,
- *      so the
- *      email-then-persist order (AI_GUIDELINES §2) is untouched: a revision
+ *      so the email-then-persist order (AI_GUIDELINES §2) is untouched: a revision
  *      row is only cut afterwards, by `stampSent`, once the email succeeded.
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { EstimateEmailLine } from './email';
 import { checkPendingChanges } from './orderRevisions';
-import { describeChange } from './quoteDiff';
-
-/** How many change lines one estimate shows before the rest collapse into "and {m} more". */
-export const MAX_EMAIL_CHANGE_LINES = 5;
+import { summarizeChanges } from './changeSummary';
 
 /**
  * True when the email is purely an update notice: it names at least one
@@ -35,23 +31,6 @@ export const MAX_EMAIL_CHANGE_LINES = 5;
  */
 export function isUpdateEmail(estimates: EstimateEmailLine[]): boolean {
   return estimates.length > 0 && estimates.every((e) => (e.changes?.length ?? 0) > 0);
-}
-
-/**
- * Caps an estimate's change descriptions for the email: at most
- * {@link MAX_EMAIL_CHANGE_LINES} lines, then a closing "and {m} more"
- * when the list was longer.
- *
- * The lines are still PLAIN TEXT and carry customer-entered labels, so
- * the template (`email.ts`) must `escapeHtml` each one when rendering.
- *
- * @param changes Described changes (`describeChange` output); may be empty.
- * @returns The lines to show, `[]` when there is nothing to list.
- */
-export function changeLinesForEmail(changes: string[]): string[] {
-  const shown = changes.slice(0, MAX_EMAIL_CHANGE_LINES);
-  const more = changes.length - shown.length;
-  return more > 0 ? [...shown, `and ${more} more`] : shown;
 }
 
 /**
@@ -66,7 +45,7 @@ export function changeLinesForEmail(changes: string[]): string[] {
  *
  * @param sb Service-role Supabase client.
  * @param rows The `toAnnounce` rows of the selection.
- * @returns The change descriptions per order id, in row order.
+ * @returns The grouped change lines (`summarizeChanges`) per order id, in row order.
  */
 export async function readAnnouncedChanges(
   sb: SupabaseClient,
@@ -91,7 +70,7 @@ export async function readAnnouncedChanges(
  *
  * @param sb Service-role Supabase client.
  * @param rows The `toSend` (draft) rows of the selection.
- * @returns Change descriptions per order id, only for drafts with history.
+ * @returns Grouped change lines (`summarizeChanges`) per order id, only for drafts with history.
  */
 export async function readRevisedDraftChanges(
   sb: SupabaseClient,
@@ -121,7 +100,7 @@ async function readChanges(
       console.warn(`Estimate email: could not read changes for order ${orderId}: ${res.error}`);
       return null;
     }
-    return { hasRevision: res.latest !== null, changes: res.changes.map(describeChange) };
+    return { hasRevision: res.latest !== null, changes: summarizeChanges(res.changes) };
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     console.warn(`Estimate email: could not read changes for order ${orderId}: ${message}`);
