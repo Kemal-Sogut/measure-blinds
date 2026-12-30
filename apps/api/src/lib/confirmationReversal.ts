@@ -14,8 +14,8 @@
  * go back to; the activity log keeps its amount, date and note.
  *
  * Nothing is taken off unless the request names the payments staff were
- * shown. `/unconfirm` and an accepted cancellation request do not use this:
- * they still refuse while a payment is recorded.
+ * shown. `/unconfirm` and an accepted cancellation request do not take
+ * payments off: they still refuse while one is recorded.
  *
  * Limit: the ledger is read once, so a payment recorded while the move runs
  * is not taken off with the others.
@@ -24,6 +24,26 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logOrderEvent } from './orderLog';
 import { deletePaymentReleasingEtransfer } from './paymentDelete';
+
+/**
+ * Spread into every `orders` update that nulls `confirmed_at`, on every
+ * route that does so.
+ *
+ * All of it describes ONE confirmation: the acceptance evidence (migration
+ * 56), the version the customer accepted, and any request to cancel it.
+ * Left behind, it would attach itself to a later confirmation: evidence
+ * credited to the wrong event, and an old request that makes the next one
+ * answer "we have already received your request".
+ */
+export const CONFIRMATION_CLEARED = {
+  confirmed_at: null,
+  terms_accepted_at: null,
+  confirmed_ip: null,
+  confirmed_user_agent: null,
+  accepted_revision_id: null,
+  cancel_requested_at: null,
+  cancel_request_note: '',
+} as const;
 
 /** Why the move did not happen, ready to be returned as a JSON response. */
 export interface ReversalRefusal {

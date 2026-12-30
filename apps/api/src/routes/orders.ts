@@ -109,7 +109,7 @@ import {
   restoreLogLine,
 } from '../lib/orderRestore';
 import { describePriceChanges } from '../lib/lineItemAuditLog';
-import { takePaymentsOff } from '../lib/confirmationReversal';
+import { CONFIRMATION_CLEARED, takePaymentsOff } from '../lib/confirmationReversal';
 import { recordPaymentWithClaim } from '../lib/etransferClaim';
 import { generateOrderNumber, parseDateOnly } from '../lib/orderNumber';
 import { buildDocumentPdf, fetchLogo, toBase64, type PdfDocumentData } from '../lib/pdf';
@@ -135,19 +135,6 @@ import type { AuthVariables } from '../middleware/auth';
 import type { Env } from '../index';
 
 const app = new Hono<{ Bindings: Env; Variables: AuthVariables }>();
-
-/**
- * Spread into every `orders` update that nulls `confirmed_at`. The
- * acceptance evidence (migration 56) describes ONE confirmation; once
- * that confirmation is reversed it would otherwise survive onto a later,
- * possibly staff-entered one and misattribute it to the customer.
- */
-const CONFIRMATION_CLEARED = {
-  confirmed_at: null,
-  terms_accepted_at: null,
-  confirmed_ip: null,
-  confirmed_user_agent: null,
-} as const;
 
 /* ------------------------------------------------------------------ */
 /* Validation schemas                                                  */
@@ -3083,10 +3070,10 @@ function stageMetadataUpdate(
  * dropped when the order lands below `ready` (the goods are no longer
  * installable, and a stale visit must not sit on the calendar — the same
  * rule `/revert` applies). It NEVER emails the customer, and never
- * touches warranty state, `cut_done_at`, or the cancellation request.
- * Payments are touched in one case: a confirmed order dropping below
- * `awaiting_payment` loses them, and only when the request names them
- * (`takePaymentsOff`).
+ * touches warranty state or `cut_done_at`. A confirmed order dropping below
+ * `awaiting_payment` loses its payments, and only when the request names
+ * them (`takePaymentsOff`), along with everything else tied to the
+ * confirmation, an open cancellation request included (`CONFIRMATION_CLEARED`).
  *
  * 409 on a no-op (already in the target status) or when payments would be
  * lost that the request does not name (`payments_recorded`,

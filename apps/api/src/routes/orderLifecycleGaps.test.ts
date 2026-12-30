@@ -207,7 +207,7 @@ describe('reversing a confirmation', () => {
     ];
   });
 
-  it.fails('closes the open cancellation request, so a later confirmation starts clean', async () => {
+  it('closes the open cancellation request, so a later confirmation starts clean', async () => {
     expect((await post(ordersApp, '/o1/status', { to: 'sent' })).status).toBe(200);
     expect((await post(publicApp, `/estimate/${TOKEN}/confirm`)).status).toBe(200);
 
@@ -217,7 +217,7 @@ describe('reversing a confirmation', () => {
     expect(res.status).toBe(200);
   });
 
-  it.fails('forgets which version the customer had accepted', async () => {
+  it('forgets which version the customer had accepted', async () => {
     expect((await post(ordersApp, '/o1/status', { to: 'sent' })).status).toBe(200);
 
     expect(stored().accepted_revision_id).toBeNull();
