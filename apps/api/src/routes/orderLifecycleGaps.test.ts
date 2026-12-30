@@ -294,7 +294,7 @@ describe('order numbers', () => {
 });
 
 describe('what the customer page shows', () => {
-  it.fails('serves a zero balance as exactly 0 once an order is paid in instalments', async () => {
+  it('serves a zero balance as exactly 0 once an order is paid in instalments', async () => {
     db.tables.orders = [order({ status: 'in_progress', public_token: TOKEN, total: 100.3 })];
     db.tables.payments = [33.5, 33.4, 33.4].map((amount, i) => ({ id: `p${i}`, order_id: 'o1', amount, paid_on: '2026-07-04' }));
 
