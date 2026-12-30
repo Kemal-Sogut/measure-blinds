@@ -242,10 +242,10 @@ describe('reversing a confirmation', () => {
 });
 
 describe('changing the customer on an order', () => {
-  it.fails('moves the booked installation visit to the new customer', async () => {
+  it('moves the booked installation visit to the new customer', async () => {
     db.tables.orders = [order({ status: 'ready', confirmed_at: '2026-07-04T10:00:00.000Z' })];
     db.tables.appointments = [
-      { id: 'a1', order_id: 'o1', customer_id: CUSTOMER_A, kind: 'installation', status: 'confirmed', appointment_date: '2099-01-05', appointment_time: '09:00:00' },
+      { id: 'a1', order_id: 'o1', customer_id: CUSTOMER_A, public_token: TOKEN, kind: 'installation', status: 'confirmed', appointment_date: '2099-01-05', appointment_time: '09:00:00' },
     ];
 
     const res = await post(
@@ -264,7 +264,10 @@ describe('changing the customer on an order', () => {
     expect(res.status).toBe(200);
     expect(stored().customer_id).toBe(CUSTOMER_B);
 
-    expect(db.tables.appointments[0].customer_id).toBe(CUSTOMER_B);
+    expect(db.tables.appointments[0]).toMatchObject({ customer_id: CUSTOMER_B, status: 'confirmed', appointment_date: '2099-01-05' });
+    // The previous customer's visit link must stop working.
+    expect(db.tables.appointments[0].public_token).not.toBe(TOKEN);
+    expect(db.tables.order_logs.map((l) => l.message).join('\n')).toContain('Installation visit on 2099-01-05 moved to the new customer');
   });
 });
 

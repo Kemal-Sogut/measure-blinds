@@ -123,6 +123,7 @@ import { buildWarrantyCoverage } from '../lib/warranty';
 import { buildWarrantyPdf } from '../lib/warrantyPdf';
 import { logOrderEvent } from '../lib/orderLog';
 import { ensureTermsSnapshot } from '../lib/termsSnapshot';
+import { moveVisitToCustomer } from '../lib/visitReassign';
 import { PUBLIC_TOKEN_RE, buildPublicEstimatePayload, loadOrderByPublicToken } from '../lib/publicEstimate';
 import {
   sendEmail,
@@ -1633,6 +1634,7 @@ app.put('/:id', async (c) => {
   if (retireLink) {
     await logOrderEvent(sb, id, 'Customer changed — the previous customer link was retired.');
   }
+  if (customerChanged) await moveVisitToCustomer(sb, id, input.customer_id);
   if (restore?.ok) await logOrderEvent(sb, id, restoreLogLine(restore.rev_no));
   if (reviveToDraft) {
     await logOrderEvent(sb, id, 'Expiry extended to today or later — estimate revived to draft.');
