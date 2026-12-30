@@ -111,7 +111,7 @@ import {
 import { describePriceChanges } from '../lib/lineItemAuditLog';
 import { CONFIRMATION_CLEARED, takePaymentsOff } from '../lib/confirmationReversal';
 import { recordPaymentWithClaim } from '../lib/etransferClaim';
-import { generateOrderNumber, parseDateOnly } from '../lib/orderNumber';
+import { generateOrderNumber, nextOrderSequence, orderNumberPattern, parseDateOnly } from '../lib/orderNumber';
 import { buildDocumentPdf, fetchLogo, toBase64, type PdfDocumentData } from '../lib/pdf';
 import { greetingName } from '../lib/customerName';
 import { formatDateLong, torontoDateISO } from '../lib/timeText';
@@ -1365,15 +1365,20 @@ async function createOrderFromInput(
   );
 
   // Insert with order-number retry: the UNIQUE index is the hard
-  // guarantee against daily-count races; on 23505 we bump N and retry.
-  const { count } = await sb
+  // guarantee against two creates racing; on 23505 we bump N and retry.
+  // N starts after the highest number in use, not after the row count,
+  // which falls behind the numbers once orders are deleted.
+  const numberDate = parseDateOnly(order_date);
+  const { data: sameDay, error: numberError } = await sb
     .from('orders')
-    .select('id', { count: 'exact', head: true })
-    .eq('order_date', order_date);
+    .select('order_number')
+    .ilike('order_number', orderNumberPattern(numberDate));
+  if (numberError) return { error: numberError.message, status: 500 };
+  const firstN = nextOrderSequence(numberDate, (sameDay ?? []).map((o) => String(o.order_number)));
   let order: Record<string, unknown> | null = null;
   let lastError = 'Could not create order.';
-  for (let n = (count ?? 0) + 1; n <= (count ?? 0) + 5; n++) {
-    const order_number = generateOrderNumber(parseDateOnly(order_date), n);
+  for (let n = firstN; n < firstN + 5; n++) {
+    const order_number = generateOrderNumber(numberDate, n);
     const { data, error } = await sb
       .from('orders')
       .insert({

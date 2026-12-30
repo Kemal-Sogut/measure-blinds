@@ -272,7 +272,7 @@ describe('changing the customer on an order', () => {
 });
 
 describe('order numbers', () => {
-  it.fails('still creates an order after half a busy day was deleted', async () => {
+  it('still creates an order after half a busy day was deleted', async () => {
     // Eleven orders were made on 2026-07-03, then the first five deleted:
     // the count says 6, so the route tries 7 to 11, and all five are taken.
     db.tables.orders = [6, 7, 8, 9, 10, 11].map((n) =>
@@ -289,6 +289,7 @@ describe('order numbers', () => {
     });
 
     expect(res.status).toBe(201);
+    expect(((await res.json()) as { data: { order_number: string } }).data.order_number).toBe('F0307-1226');
   });
 });
 
