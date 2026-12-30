@@ -24,6 +24,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logOrderEvent } from './orderLog';
 import { deletePaymentReleasingEtransfer } from './paymentDelete';
+import { withdrawWarrantyIfOwing } from './warrantyWithdraw';
 
 /**
  * Spread into every `orders` update that nulls `confirmed_at`, on every
@@ -135,6 +136,8 @@ export async function takePaymentsOff(
     }
     await logOrderEvent(sb, orderId, takenOffLine(p, senders.get(p.id) ?? null));
   }
+  // Also after a failure half way: a balance may be owed again already.
+  await withdrawWarrantyIfOwing(sb, orderId);
   if (failure === null) return null;
   return {
     body: { error: `A payment could not be taken off, so the order was not moved (${failure}). Try again.` },

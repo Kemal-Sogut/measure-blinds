@@ -314,3 +314,34 @@ describe('staff notifications page', () => {
     expect(db.tables.notifications ?? []).toHaveLength(1);
   });
 });
+
+describe('deleting the payment that had settled an order', () => {
+  beforeEach(() => {
+    db.tables.orders = [
+      order({ status: 'installed', confirmed_at: '2026-07-04T10:00:00.000Z', warranty_starts_on: '2026-07-10', warranty_sent_at: '2026-07-10T15:00:00.000Z' }),
+    ];
+    db.tables.payments = [
+      { id: 'p1', order_id: 'o1', amount: 56.5, paid_on: '2026-07-04' },
+      { id: 'p2', order_id: 'o1', amount: 56.5, paid_on: '2026-07-10' },
+    ];
+  });
+
+  it('withdraws the warranty dates once money is owed again', async () => {
+    expect((await post(ordersApp, '/o1/payments/p2', {}, 'DELETE')).status).toBe(200);
+    expect(stored()).toMatchObject({ warranty_starts_on: null, warranty_sent_at: null });
+    expect(db.tables.order_logs.map((l) => l.message).join('\n')).toContain('Warranty withdrawn');
+  });
+
+  it('withdraws them when the order moves back to an estimate and loses its payments', async () => {
+    const ids = ['77777777-7777-4777-8777-777777777771', '77777777-7777-4777-8777-777777777772'];
+    db.tables.payments = db.tables.payments.map((p, i) => ({ ...p, id: ids[i] }));
+    expect((await post(ordersApp, '/o1/status', { to: 'sent', remove_payments: ids })).status).toBe(200);
+    expect(stored()).toMatchObject({ status: 'sent', warranty_starts_on: null, warranty_sent_at: null });
+  });
+
+  it('keeps them when the order is still paid in full', async () => {
+    db.tables.payments.push({ id: 'p3', order_id: 'o1', amount: 56.5, paid_on: '2026-07-11' });
+    expect((await post(ordersApp, '/o1/payments/p3', {}, 'DELETE')).status).toBe(200);
+    expect(stored().warranty_starts_on).toBe('2026-07-10');
+  });
+});

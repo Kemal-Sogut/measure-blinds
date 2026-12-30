@@ -116,6 +116,7 @@ import { buildDocumentPdf, fetchLogo, toBase64, type PdfDocumentData } from '../
 import { greetingName } from '../lib/customerName';
 import { formatDateLong, torontoDateISO } from '../lib/timeText';
 import { issueWarrantyIfPaid } from '../lib/warrantyIssue';
+import { withdrawWarrantyIfOwing } from '../lib/warrantyWithdraw';
 import { toDuplicateInput } from '../lib/orderDuplicate';
 import { deleteOrderCascade } from '../lib/orderDelete';
 import { deletePaymentReleasingEtransfer } from '../lib/paymentDelete';
@@ -2466,6 +2467,7 @@ app.delete('/:id/payments/:paymentId', async (c) => {
   }
 
   await logOrderEvent(sb, id, `Payment of $${Number(payment.amount).toFixed(2)} deleted.`);
+  await withdrawWarrantyIfOwing(sb, id);
 
   const { data } = await readDetail(sb, id);
   if (data) data.amount_paid = sumPayments(data.payments);
