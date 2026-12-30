@@ -189,8 +189,9 @@ export async function buildPublicEstimatePayload(
       ...revisionFields,
       amount_paid: amountPaid,
       // Both follow the SERVED total, so the page's money adds up to the
-      // figures it is showing.
-      balance: quote.total - amountPaid,
+      // figures it is showing. Rounded to the cent: adding instalments in
+      // floating point can leave a paid order owing a fraction of one.
+      balance: Math.round((quote.total - amountPaid) * 100) / 100,
       // Quoted to the customer while the order sits in awaiting_payment;
       // always served so the page never has to derive money itself.
       deposit_due: depositDue(quote.total),

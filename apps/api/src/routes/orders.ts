@@ -109,18 +109,22 @@ import {
   restoreLogLine,
 } from '../lib/orderRestore';
 import { describePriceChanges } from '../lib/lineItemAuditLog';
+import { CONFIRMATION_CLEARED, takePaymentsOff } from '../lib/confirmationReversal';
 import { recordPaymentWithClaim } from '../lib/etransferClaim';
-import { generateOrderNumber, parseDateOnly } from '../lib/orderNumber';
+import { generateOrderNumber, nextOrderSequence, orderNumberPattern, parseDateOnly } from '../lib/orderNumber';
 import { buildDocumentPdf, fetchLogo, toBase64, type PdfDocumentData } from '../lib/pdf';
 import { greetingName } from '../lib/customerName';
 import { formatDateLong, torontoDateISO } from '../lib/timeText';
 import { issueWarrantyIfPaid } from '../lib/warrantyIssue';
+import { withdrawWarrantyIfOwing } from '../lib/warrantyWithdraw';
 import { toDuplicateInput } from '../lib/orderDuplicate';
 import { deleteOrderCascade } from '../lib/orderDelete';
 import { deletePaymentReleasingEtransfer } from '../lib/paymentDelete';
 import { buildWarrantyCoverage } from '../lib/warranty';
 import { buildWarrantyPdf } from '../lib/warrantyPdf';
 import { logOrderEvent } from '../lib/orderLog';
+import { ensureTermsSnapshot } from '../lib/termsSnapshot';
+import { moveVisitToCustomer } from '../lib/visitReassign';
 import { PUBLIC_TOKEN_RE, buildPublicEstimatePayload, loadOrderByPublicToken } from '../lib/publicEstimate';
 import {
   sendEmail,
@@ -134,19 +138,6 @@ import type { AuthVariables } from '../middleware/auth';
 import type { Env } from '../index';
 
 const app = new Hono<{ Bindings: Env; Variables: AuthVariables }>();
-
-/**
- * Spread into every `orders` update that nulls `confirmed_at`. The
- * acceptance evidence (migration 56) describes ONE confirmation; once
- * that confirmation is reversed it would otherwise survive onto a later,
- * possibly staff-entered one and misattribute it to the customer.
- */
-const CONFIRMATION_CLEARED = {
-  confirmed_at: null,
-  terms_accepted_at: null,
-  confirmed_ip: null,
-  confirmed_user_agent: null,
-} as const;
 
 /* ------------------------------------------------------------------ */
 /* Validation schemas                                                  */
@@ -1060,7 +1051,7 @@ async function resolveLineItems(
 }
 
 /** Column selection for single-order reads (items + payments joined). */
-const DETAIL_SELECT = '*, line_items(*), customer:customers(*), payments(*)';
+const DETAIL_SELECT = '*, line_items(*), customer:customers(*), payments(*, etransfers(id, sender))';
 
 /** Sums a payment ledger to 2dp. */
 function sumPayments(payments: Array<{ amount: number | string }> | null | undefined): number {
@@ -1375,15 +1366,20 @@ async function createOrderFromInput(
   );
 
   // Insert with order-number retry: the UNIQUE index is the hard
-  // guarantee against daily-count races; on 23505 we bump N and retry.
-  const { count } = await sb
+  // guarantee against two creates racing; on 23505 we bump N and retry.
+  // N starts after the highest number in use, not after the row count,
+  // which falls behind the numbers once orders are deleted.
+  const numberDate = parseDateOnly(order_date);
+  const { data: sameDay, error: numberError } = await sb
     .from('orders')
-    .select('id', { count: 'exact', head: true })
-    .eq('order_date', order_date);
+    .select('order_number')
+    .ilike('order_number', orderNumberPattern(numberDate));
+  if (numberError) return { error: numberError.message, status: 500 };
+  const firstN = nextOrderSequence(numberDate, (sameDay ?? []).map((o) => String(o.order_number)));
   let order: Record<string, unknown> | null = null;
   let lastError = 'Could not create order.';
-  for (let n = (count ?? 0) + 1; n <= (count ?? 0) + 5; n++) {
-    const order_number = generateOrderNumber(parseDateOnly(order_date), n);
+  for (let n = firstN; n < firstN + 5; n++) {
+    const order_number = generateOrderNumber(numberDate, n);
     const { data, error } = await sb
       .from('orders')
       .insert({
@@ -1644,6 +1640,7 @@ app.put('/:id', async (c) => {
   if (retireLink) {
     await logOrderEvent(sb, id, 'Customer changed — the previous customer link was retired.');
   }
+  if (customerChanged) await moveVisitToCustomer(sb, id, input.customer_id);
   if (restore?.ok) await logOrderEvent(sb, id, restoreLogLine(restore.rev_no));
   if (reviveToDraft) {
     await logOrderEvent(sb, id, 'Expiry extended to today or later — estimate revived to draft.');
@@ -1949,10 +1946,10 @@ app.get('/:id/pdf', async (c) => {
  * people.
  *
  * Differences from the emailed send, all deliberate: no customer email
- * address is required (nothing is delivered), and neither `public_token`
- * nor `terms_snapshot` is written — there is no customer-facing link to
- * keep alive and no terms to freeze until a document actually goes out.
- * A later real send mints both lazily, so nothing is lost. The lapsed-
+ * address is required (nothing is delivered), and no `public_token` is
+ * minted — "Customer View" or a later send does that. The shop terms ARE
+ * frozen here (`ensureTermsSnapshot`): the customer may be given the link
+ * by hand, and must see and accept the same terms. The lapsed-
  * expiry guard mirrors the emailed send because `applyDefensiveExpiry`
  * flips a `sent` order whose validity date has passed straight to
  * `expired` on the next read, which would make this action look broken.
@@ -1982,6 +1979,8 @@ app.post('/:id/mark-sent', async (c) => {
   // showing has just been answered by the document the customer now has.
   const freezeError = await freezeOrderPrices(sb, id);
   if (freezeError) return c.json({ error: freezeError }, 500);
+  const termsError = await ensureTermsSnapshot(sb, id);
+  if (termsError) return c.json({ error: termsError }, 500);
   const stampError = await stampSent(sb, id, 'overwrite', 'manual');
   if (stampError) return c.json({ error: stampError }, 500);
 
@@ -2218,6 +2217,12 @@ app.post('/:id/confirm', async (c) => {
   // order must not reach awaiting_payment live-priced.
   const freezeError = await freezeOrderPrices(sb, id);
   if (freezeError) return c.json({ error: freezeError }, 500);
+  // Only a draft needs its terms frozen here. One already sent keeps what
+  // the customer was shown, even when that was nothing.
+  if (existing.status === 'draft') {
+    const termsError = await ensureTermsSnapshot(sb, id);
+    if (termsError) return c.json({ error: termsError }, 500);
+  }
   // `fill`, not `overwrite`: confirming is the customer accepting a quote
   // already made, so an existing stamp stays where the send put it and
   // any price-update notice stays visible.
@@ -2462,6 +2467,7 @@ app.delete('/:id/payments/:paymentId', async (c) => {
   }
 
   await logOrderEvent(sb, id, `Payment of $${Number(payment.amount).toFixed(2)} deleted.`);
+  await withdrawWarrantyIfOwing(sb, id);
 
   const { data } = await readDetail(sb, id);
   if (data) data.amount_paid = sumPayments(data.payments);
@@ -2937,9 +2943,16 @@ app.post('/:id/installed', async (c) => {
 /** Linear lifecycle order used to validate backward `revert` moves. */
 const STAGE_ORDER = ['draft', 'sent', 'awaiting_payment', 'in_progress', 'ready', 'installed'];
 
+/**
+ * The payments staff agreed to take off when a confirmed order drops below
+ * `awaiting_payment`. Without it such a move is refused while any is recorded.
+ */
+const removePaymentsSchema = z.array(z.string().uuid()).max(200).optional();
+
 const revertSchema = z
   .object({
     to: z.enum(['draft', 'sent', 'awaiting_payment', 'in_progress', 'ready', 'installed']),
+    remove_payments: removePaymentsSchema,
   })
   .strict();
 
@@ -2948,9 +2961,10 @@ const revertSchema = z
  * Only backward moves are allowed. Stage-dependent metadata is reset to
  * match the target: confirmed_at cleared below awaiting_payment, sent_at
  * cleared below sent, and the installation schedule cleared below ready.
- * Payments are a ledger and are never deleted by a revert. An `expired`
- * order is treated as just past `sent`, so it can be reverted to draft
- * or sent (i.e. re-activated).
+ * Payments stay on the order down to awaiting_payment; below it they are
+ * taken off, and only when the request names them (`takePaymentsOff`). An
+ * `expired` order is treated as just past `sent`, so it can be reverted to
+ * draft or sent (i.e. re-activated).
  */
 app.post('/:id/revert', async (c) => {
   const parsed = revertSchema.safeParse(await c.req.json().catch(() => null));
@@ -2972,6 +2986,10 @@ app.post('/:id/revert', async (c) => {
   if (curIdx < 0) return c.json({ error: `Cannot revert from ${existing.status}.` }, 409);
   if (toIdx >= curIdx) {
     return c.json({ error: 'Revert only moves an order to an earlier stage.' }, 409);
+  }
+  if (isConfirmed(existing.status) && toIdx < STAGE_ORDER.indexOf('awaiting_payment')) {
+    const refusal = await takePaymentsOff(sb, id, parsed.data.remove_payments);
+    if (refusal) return c.json(refusal.body, refusal.status);
   }
 
   const update: Record<string, unknown> = { status: to };
@@ -3023,6 +3041,7 @@ app.post('/:id/revert', async (c) => {
 const statusSchema = z
   .object({
     to: z.enum(['draft', 'sent', 'awaiting_payment', 'in_progress', 'ready', 'installed']),
+    remove_payments: removePaymentsSchema,
   })
   .strict();
 
@@ -3069,11 +3088,15 @@ function stageMetadataUpdate(
  * dropped when the order lands below `ready` (the goods are no longer
  * installable, and a stale visit must not sit on the calendar — the same
  * rule `/revert` applies). It NEVER emails the customer, and never
- * touches payments, warranty state, `cut_done_at`, or the cancellation
- * request.
+ * touches warranty state or `cut_done_at`. A confirmed order dropping below
+ * `awaiting_payment` loses its payments, and only when the request names
+ * them (`takePaymentsOff`), along with everything else tied to the
+ * confirmation, an open cancellation request included (`CONFIRMATION_CLEARED`).
  *
- * 409 on a no-op (already in the target status), 404 on a missing order,
- * 400 on any status outside the six timeline stages.
+ * 409 on a no-op (already in the target status) or when payments would be
+ * lost that the request does not name (`payments_recorded`,
+ * `payments_changed`), 404 on a missing order, 400 on any status outside
+ * the six timeline stages.
  */
 app.post('/:id/status', async (c) => {
   const parsed = statusSchema.safeParse(await c.req.json().catch(() => null));
@@ -3093,6 +3116,20 @@ app.post('/:id/status', async (c) => {
   if (STAGE_ORDER.indexOf(to) >= STAGE_ORDER.indexOf('sent')) {
     const refusal = await leaveDraftRefusal(sb, existing);
     if (refusal) return c.json(refusal, 400);
+  }
+
+  // Leaving draft hands the estimate over, so the terms freeze now, before
+  // the revision below snapshots the order. An order already past draft is
+  // left alone: attaching today's terms would claim it was shown them.
+  if (existing.status === 'draft') {
+    const termsError = await ensureTermsSnapshot(sb, id);
+    if (termsError) return c.json({ error: termsError }, 500);
+  }
+
+  // Last, once nothing else can refuse the move: this one deletes.
+  if (isConfirmed(existing.status) && STAGE_ORDER.indexOf(to) < STAGE_ORDER.indexOf('awaiting_payment')) {
+    const refusal = await takePaymentsOff(sb, id, parsed.data.remove_payments);
+    if (refusal) return c.json(refusal.body, refusal.status);
   }
 
   const stamps = stageMetadataUpdate(to, existing);

@@ -1,5 +1,21 @@
 # Bug Fixes History
 
+## 2026-12-29 — Order lifecycle: every route leaves the same state
+Branch `fix/order-lifecycle`, api only, no migration. NOT deployed.
+- **Moving a paid order back below Awaiting Payment:** `/status` and `/revert` take its payments off, only when the
+  request names them (`lib/confirmationReversal.ts`). e-Transfers return to the pending list and keep the order they
+  came off; payments entered by hand stay only in the activity log. Until the order page asks (branch
+  `fix/order-page`), such a move answers 409. `/unconfirm` still refuses while a payment is recorded.
+- **Un-confirming** also clears the cancellation request and the accepted version.
+- **Terms:** `lib/termsSnapshot.ts` saves the shop terms when an order first leaves draft by any route, before the sent
+  version is recorded. Estimates sent by hand before this have none; re-sending one by email adds them.
+- **Customer change:** `lib/visitReassign.ts` moves the installation visit to the new customer with a new link and no email.
+- **Order numbers** continue after the highest number of the date instead of the count of orders.
+- **Balance** on the customer page is rounded to the cent.
+- **Warranty:** `lib/warrantyWithdraw.ts` clears the dates when deleting a payment leaves a balance; the next settling
+  payment emails a new certificate.
+- **Tests:** `src/testing/memoryDb.ts` is an in-memory database for tests that span several requests.
+
 ## 2026-12-25 — Logo upload checks the file itself
 Branch `feat/hardening` (audit Plan 8, Task 2), api + web. DEPLOYED 2026-12-25 (PR #93, API Worker
 `421a4f88`, migration 59 applied).

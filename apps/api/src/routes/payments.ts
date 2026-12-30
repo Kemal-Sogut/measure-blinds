@@ -17,12 +17,15 @@ import type { Env } from '../index';
 
 const app = new Hono<{ Bindings: Env; Variables: AuthVariables }>();
 
-/** Lists unmatched e-Transfers awaiting manual assignment, newest first. */
+/**
+ * Lists unmatched e-Transfers awaiting manual assignment, newest first.
+ * `order_id` is the order a transfer came off, or null when it never had one.
+ */
 app.get('/pending', async (c) => {
   const sb = createSupabaseAdmin(c.env);
   const { data, error } = await sb
     .from('etransfers')
-    .select('id, amount, sender, reference_message, received_at, raw_snippet')
+    .select('id, amount, sender, reference_message, received_at, raw_snippet, order_id')
     .eq('status', 'pending')
     .order('received_at', { ascending: false });
   if (error) return c.json({ error: error.message }, 500);

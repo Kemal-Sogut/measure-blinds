@@ -6,6 +6,9 @@
 
 ## Where things stand
 
+**Order lifecycle fixes (branch `fix/order-lifecycle`, api only, NOT deployed):** see
+`knowledge/history/bug_fixes.md`. Needs a manual API deploy.
+
 **Grouped changes in the updated-estimate email (branch `feat/grouped-change-email`, api only, NOT deployed):** see
 `knowledge/history/engine_features.md` 2026-12-25. Needs a manual API deploy.
 
