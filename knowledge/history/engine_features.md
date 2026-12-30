@@ -1,5 +1,13 @@
 # Engine Features / Feature History
 
+## 2026-12-29 — Row Edit icon button on item list is brand blue
+Web only, on `main`, no migration.
+- Changed the per-row Edit icon button in `apps/web/src/pages/orders/LineItemRow.tsx` from `text-text-muted
+  hover:text-brand-600` to `text-brand-600 hover:text-brand-700` (`#2563eb` / `#1d4ed8`).
+- Verified: `pnpm --filter web check`, `pnpm --filter web test`, `pnpm --filter web lint`; rendered `LineItemList`
+  inside the `OrderDetail` 3-column grid card at 1280 px (614 px card), 768 px (718 px card), and 375 px (341 px card)
+  — 0 overflow, all 4 Edit buttons rendered `rgb(37, 99, 235)` with zero `/api` requests.
+
 ## 2026-12-29 — Price-lock padlock on item list is red
 Web only, on `main`, no migration.
 - Changed the price-lock padlock icon in `apps/web/src/pages/orders/LineItemRow.tsx` from `text-text-muted` to

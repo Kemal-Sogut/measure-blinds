@@ -619,7 +619,7 @@ export default function LineItemRow({
               onClick={onEdit}
               title={`Edit ${name}`}
               aria-label={`Edit ${name}`}
-              className="flex h-11 w-11 items-center justify-center rounded-sm text-text-muted hover:bg-surface-sunken hover:text-brand-600 sm:h-8 sm:w-8"
+              className="flex h-11 w-11 items-center justify-center rounded-sm text-brand-600 hover:bg-surface-sunken hover:text-brand-700 sm:h-8 sm:w-8"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="sm:h-3.5 sm:w-3.5">
                 <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
