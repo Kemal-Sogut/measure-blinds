@@ -122,6 +122,7 @@ import { deletePaymentReleasingEtransfer } from '../lib/paymentDelete';
 import { buildWarrantyCoverage } from '../lib/warranty';
 import { buildWarrantyPdf } from '../lib/warrantyPdf';
 import { logOrderEvent } from '../lib/orderLog';
+import { ensureTermsSnapshot } from '../lib/termsSnapshot';
 import { PUBLIC_TOKEN_RE, buildPublicEstimatePayload, loadOrderByPublicToken } from '../lib/publicEstimate';
 import {
   sendEmail,
@@ -1937,10 +1938,10 @@ app.get('/:id/pdf', async (c) => {
  * people.
  *
  * Differences from the emailed send, all deliberate: no customer email
- * address is required (nothing is delivered), and neither `public_token`
- * nor `terms_snapshot` is written — there is no customer-facing link to
- * keep alive and no terms to freeze until a document actually goes out.
- * A later real send mints both lazily, so nothing is lost. The lapsed-
+ * address is required (nothing is delivered), and no `public_token` is
+ * minted — "Customer View" or a later send does that. The shop terms ARE
+ * frozen here (`ensureTermsSnapshot`): the customer may be given the link
+ * by hand, and must see and accept the same terms. The lapsed-
  * expiry guard mirrors the emailed send because `applyDefensiveExpiry`
  * flips a `sent` order whose validity date has passed straight to
  * `expired` on the next read, which would make this action look broken.
@@ -1970,6 +1971,8 @@ app.post('/:id/mark-sent', async (c) => {
   // showing has just been answered by the document the customer now has.
   const freezeError = await freezeOrderPrices(sb, id);
   if (freezeError) return c.json({ error: freezeError }, 500);
+  const termsError = await ensureTermsSnapshot(sb, id);
+  if (termsError) return c.json({ error: termsError }, 500);
   const stampError = await stampSent(sb, id, 'overwrite', 'manual');
   if (stampError) return c.json({ error: stampError }, 500);
 
@@ -2206,6 +2209,12 @@ app.post('/:id/confirm', async (c) => {
   // order must not reach awaiting_payment live-priced.
   const freezeError = await freezeOrderPrices(sb, id);
   if (freezeError) return c.json({ error: freezeError }, 500);
+  // Only a draft needs its terms frozen here. One already sent keeps what
+  // the customer was shown, even when that was nothing.
+  if (existing.status === 'draft') {
+    const termsError = await ensureTermsSnapshot(sb, id);
+    if (termsError) return c.json({ error: termsError }, 500);
+  }
   // `fill`, not `overwrite`: confirming is the customer accepting a quote
   // already made, so an existing stamp stays where the send put it and
   // any price-update notice stays visible.
@@ -3099,6 +3108,15 @@ app.post('/:id/status', async (c) => {
     const refusal = await leaveDraftRefusal(sb, existing);
     if (refusal) return c.json(refusal, 400);
   }
+
+  // Leaving draft hands the estimate over, so the terms freeze now, before
+  // the revision below snapshots the order. An order already past draft is
+  // left alone: attaching today's terms would claim it was shown them.
+  if (existing.status === 'draft') {
+    const termsError = await ensureTermsSnapshot(sb, id);
+    if (termsError) return c.json({ error: termsError }, 500);
+  }
+
   // Last, once nothing else can refuse the move: this one deletes.
   if (isConfirmed(existing.status) && STAGE_ORDER.indexOf(to) < STAGE_ORDER.indexOf('awaiting_payment')) {
     const refusal = await takePaymentsOff(sb, id, parsed.data.remove_payments);

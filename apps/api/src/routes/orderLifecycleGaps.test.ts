@@ -180,7 +180,7 @@ describe('moving a paid order back below Awaiting Payment', () => {
 });
 
 describe('terms on an estimate handed over by link', () => {
-  it.fails('shows the customer the shop terms when the link was copied instead of emailed', async () => {
+  it('shows the customer the shop terms when the link was copied instead of emailed', async () => {
     db.tables.orders = [order({ status: 'draft', sent_at: null })];
     expect((await post(ordersApp, '/o1/status', { to: 'sent' })).status).toBe(200);
     const minted = (await (await post(ordersApp, '/o1/public-token')).json()) as { data: { public_token: string } };
@@ -190,6 +190,23 @@ describe('terms on an estimate handed over by link', () => {
     const body = (await res.json()) as { data: { terms: string } };
 
     expect(body.data.terms).toBe(TERMS);
+  });
+
+  it.each(['mark-sent', 'confirm'])('freezes the terms on a draft through /%s too', async (route) => {
+    db.tables.orders = [order({ status: 'draft', sent_at: null })];
+    expect((await post(ordersApp, `/o1/${route}`)).status).toBe(200);
+    expect(stored().terms_snapshot).toBe(TERMS);
+    expect(db.tables.order_revisions[0].snapshot.terms).toBe(TERMS);
+  });
+
+  it('never replaces terms already frozen, nor adds them to an order past draft', async () => {
+    db.tables.orders = [order({ status: 'draft', sent_at: null, terms_snapshot: 'Older terms' })];
+    expect((await post(ordersApp, '/o1/status', { to: 'sent' })).status).toBe(200);
+    expect(stored().terms_snapshot).toBe('Older terms');
+
+    db.tables.orders = [order({ status: 'awaiting_payment', confirmed_at: '2026-07-04T10:00:00.000Z' })];
+    expect((await post(ordersApp, '/o1/status', { to: 'in_progress' })).status).toBe(200);
+    expect(stored().terms_snapshot).toBeNull();
   });
 });
 
