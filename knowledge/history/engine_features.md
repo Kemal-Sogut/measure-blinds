@@ -1,5 +1,15 @@
 # Engine Features / Feature History
 
+## 2026-12-29 — Price-lock padlock on item list is red
+Web only, on `main`, no migration.
+- Changed the price-lock padlock icon in `apps/web/src/pages/orders/LineItemRow.tsx` from `text-text-muted` to
+  `text-danger` (`#b91c1c`) so locked line-item prices stand out immediately in the order item list.
+- Verified: `pnpm --filter web check` (0 errors), `pnpm --filter web test` (55 files / 715 tests), `pnpm --filter web lint`
+  (0 errors / 0 warnings); rendered `LineItemList` in a throwaway harness inside the `OrderDetail` 3-column grid card
+  at 1280 px (614 px card), 768 px (718 px card), and 375 px (341 px card) with worst-case rows (normal, hidden +
+  overridden, 71-char unbroken name, unlocked, incomplete draft) — 0 overflow, all 3 padlocks rendered `rgb(185, 28, 28)`
+  with zero `/api` requests.
+
 ## 2026-12-25 — Updated-estimate email groups its changes
 Branch `feat/grouped-change-email`, api only, no migration. NOT deployed.
 - **Why:** the email listed the first 5 raw field changes and then "and 112 more". A fabric change on 30 blinds is 60

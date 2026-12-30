@@ -596,7 +596,7 @@ export default function LineItemRow({
               fill="none"
               stroke="currentColor"
               strokeWidth="2.5"
-              className="shrink-0 text-text-muted"
+              className="shrink-0 text-danger"
               role="img"
               aria-label="Price locked when the estimate was sent"
             >
