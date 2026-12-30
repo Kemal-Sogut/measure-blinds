@@ -71,6 +71,13 @@ App.tsx → Router → Pages → Components
 - **Document type:** the PDF is an Estimate until the first payment, then an Invoice
   (`docType` in `lib/pdf.ts`); the send flow always emails an Estimate.
 
+### Reversing a confirmation has one owner
+`lib/confirmationReversal.ts`. A route that can take an order below `awaiting_payment` spreads `CONFIRMATION_CLEARED`
+into its update, and either refuses while a payment is recorded (`/unconfirm`, an accepted cancellation request) or
+calls `takePaymentsOff` last before that update (`/status`, `/revert`). A new column that describes one confirmation
+belongs in that constant. A `pending` or `dismissed` e-Transfer can carry `order_id`: the order it came off, never a
+link to a payment. Any route that takes an order out of draft calls `ensureTermsSnapshot` before `stampSent`.
+
 ### Money-triggered side effects live in `lib/` (added 2026-08-02)
 Payments reach an order through TWO doors — `POST /orders/:id/payments` (a consultant) and
 `POST /webhooks/etransfer` (the Gmail Apps Script). Anything that must happen "when money
@@ -474,7 +481,7 @@ section as the reference implementation for future collapsible UI.
 6. **Ready:** Order detail → Mark Ready → status=ready
 7. **Installation scheduling:** Order detail → Propose Installation (date + time) → email to customer → customer confirms/requests on public page → shows on the order; the panel also offers Change time (re-propose) / Delete time (`/install/cancel`)
 8. **Installed:** Order detail → Mark Installed → status=installed (terminal)
-9. **Revert / delete:** the order-detail Progress timeline shows all stages with an undo icon on earlier ones (`/:id/revert { to }`, backward-only, resets stage metadata but keeps payments); a Delete Order button removes the order (`DELETE /:id` → `lib/orderDelete.ts`: cascades line
+9. **Revert / delete:** the order-detail Progress timeline shows all stages with an undo icon on earlier ones (`/:id/revert { to }`, backward-only, resets stage metadata; payments stay down to `awaiting_payment` and come off below it, only when the request names them); a Delete Order button removes the order (`DELETE /:id` → `lib/orderDelete.ts`: cascades line
    items, logs, payments, change requests and the installation appointment, releases any applied
    e-Transfer back to the pending inbox, and keeps the customer + their estimate visits)
 
