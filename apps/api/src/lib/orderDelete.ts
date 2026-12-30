@@ -93,10 +93,9 @@ export async function deleteOrderCascade(
  * Unlinks the order's applied e-Transfers and returns them to the
  * unmatched inbox (`status = 'pending'`, no order, no payment).
  *
- * Only `applied` rows ever carry an `order_id` — `pending` rows are
- * unassigned by definition and `dismissed` ones are dismissed straight
- * out of the pending inbox — so filtering on the order alone cannot
- * resurrect something staff already dismissed.
+ * Only `applied` rows: a `pending` or `dismissed` transfer can carry this
+ * order's id too, as the order it came off (`lib/confirmationReversal.ts`),
+ * and must stay as staff left it. The FK clears that id with the order.
  *
  * @returns the rows as they were before the update, for
  *          {@link restoreEtransfers}
@@ -108,14 +107,16 @@ async function releaseEtransfers(
   const { data } = await sb
     .from('etransfers')
     .select('id, payment_id')
-    .eq('order_id', orderId);
+    .eq('order_id', orderId)
+    .eq('status', 'applied');
   const rows = (data ?? []) as ReleasedEtransfer[];
   if (rows.length === 0) return [];
 
   await sb
     .from('etransfers')
     .update({ status: 'pending', order_id: null, payment_id: null })
-    .eq('order_id', orderId);
+    .eq('order_id', orderId)
+    .eq('status', 'applied');
 
   return rows;
 }

@@ -48,6 +48,10 @@ function rowIds(data: unknown): string[] {
  * @param orderId The order the payment belongs to (already verified by
  *        the caller); used to restore the link and to log
  * @param paymentId The payment to delete
+ * @param options `rememberOrder` leaves `order_id` on the released
+ *        transfer, so the order page can offer it again
+ *        (`lib/confirmationReversal.ts`). It is only a hint: the transfer is
+ *        `pending` and can be applied to any order.
  * @returns `failed` with a database message when the lookup, the release
  *          or the delete is rejected (the payment is untouched, or the
  *          released transfers are re-applied, or the order's activity
@@ -56,7 +60,8 @@ function rowIds(data: unknown): string[] {
 export async function deletePaymentReleasingEtransfer(
   sb: SupabaseClient,
   orderId: string,
-  paymentId: string
+  paymentId: string,
+  options: { rememberOrder?: boolean } = {}
 ): Promise<PaymentDeleteResult> {
   const { data, error: selError } = await sb
     .from('etransfers')
@@ -69,7 +74,7 @@ export async function deletePaymentReleasingEtransfer(
   if (ids.length > 0) {
     const { data: releasedRows, error: relError } = await sb
       .from('etransfers')
-      .update({ status: 'pending', order_id: null, payment_id: null })
+      .update({ status: 'pending', order_id: options.rememberOrder ? orderId : null, payment_id: null })
       .in('id', ids)
       .eq('status', 'applied')
       .select('id');

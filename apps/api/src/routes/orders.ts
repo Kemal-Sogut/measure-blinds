@@ -109,6 +109,7 @@ import {
   restoreLogLine,
 } from '../lib/orderRestore';
 import { describePriceChanges } from '../lib/lineItemAuditLog';
+import { takePaymentsOff } from '../lib/confirmationReversal';
 import { recordPaymentWithClaim } from '../lib/etransferClaim';
 import { generateOrderNumber, parseDateOnly } from '../lib/orderNumber';
 import { buildDocumentPdf, fetchLogo, toBase64, type PdfDocumentData } from '../lib/pdf';
@@ -1060,7 +1061,7 @@ async function resolveLineItems(
 }
 
 /** Column selection for single-order reads (items + payments joined). */
-const DETAIL_SELECT = '*, line_items(*), customer:customers(*), payments(*)';
+const DETAIL_SELECT = '*, line_items(*), customer:customers(*), payments(*, etransfers(id, sender))';
 
 /** Sums a payment ledger to 2dp. */
 function sumPayments(payments: Array<{ amount: number | string }> | null | undefined): number {
@@ -2937,9 +2938,16 @@ app.post('/:id/installed', async (c) => {
 /** Linear lifecycle order used to validate backward `revert` moves. */
 const STAGE_ORDER = ['draft', 'sent', 'awaiting_payment', 'in_progress', 'ready', 'installed'];
 
+/**
+ * The payments staff agreed to take off when a confirmed order drops below
+ * `awaiting_payment`. Without it such a move is refused while any is recorded.
+ */
+const removePaymentsSchema = z.array(z.string().uuid()).max(200).optional();
+
 const revertSchema = z
   .object({
     to: z.enum(['draft', 'sent', 'awaiting_payment', 'in_progress', 'ready', 'installed']),
+    remove_payments: removePaymentsSchema,
   })
   .strict();
 
@@ -2948,9 +2956,10 @@ const revertSchema = z
  * Only backward moves are allowed. Stage-dependent metadata is reset to
  * match the target: confirmed_at cleared below awaiting_payment, sent_at
  * cleared below sent, and the installation schedule cleared below ready.
- * Payments are a ledger and are never deleted by a revert. An `expired`
- * order is treated as just past `sent`, so it can be reverted to draft
- * or sent (i.e. re-activated).
+ * Payments stay on the order down to awaiting_payment; below it they are
+ * taken off, and only when the request names them (`takePaymentsOff`). An
+ * `expired` order is treated as just past `sent`, so it can be reverted to
+ * draft or sent (i.e. re-activated).
  */
 app.post('/:id/revert', async (c) => {
   const parsed = revertSchema.safeParse(await c.req.json().catch(() => null));
@@ -2972,6 +2981,10 @@ app.post('/:id/revert', async (c) => {
   if (curIdx < 0) return c.json({ error: `Cannot revert from ${existing.status}.` }, 409);
   if (toIdx >= curIdx) {
     return c.json({ error: 'Revert only moves an order to an earlier stage.' }, 409);
+  }
+  if (isConfirmed(existing.status) && toIdx < STAGE_ORDER.indexOf('awaiting_payment')) {
+    const refusal = await takePaymentsOff(sb, id, parsed.data.remove_payments);
+    if (refusal) return c.json(refusal.body, refusal.status);
   }
 
   const update: Record<string, unknown> = { status: to };
@@ -3023,6 +3036,7 @@ app.post('/:id/revert', async (c) => {
 const statusSchema = z
   .object({
     to: z.enum(['draft', 'sent', 'awaiting_payment', 'in_progress', 'ready', 'installed']),
+    remove_payments: removePaymentsSchema,
   })
   .strict();
 
@@ -3069,11 +3083,15 @@ function stageMetadataUpdate(
  * dropped when the order lands below `ready` (the goods are no longer
  * installable, and a stale visit must not sit on the calendar — the same
  * rule `/revert` applies). It NEVER emails the customer, and never
- * touches payments, warranty state, `cut_done_at`, or the cancellation
- * request.
+ * touches warranty state, `cut_done_at`, or the cancellation request.
+ * Payments are touched in one case: a confirmed order dropping below
+ * `awaiting_payment` loses them, and only when the request names them
+ * (`takePaymentsOff`).
  *
- * 409 on a no-op (already in the target status), 404 on a missing order,
- * 400 on any status outside the six timeline stages.
+ * 409 on a no-op (already in the target status) or when payments would be
+ * lost that the request does not name (`payments_recorded`,
+ * `payments_changed`), 404 on a missing order, 400 on any status outside
+ * the six timeline stages.
  */
 app.post('/:id/status', async (c) => {
   const parsed = statusSchema.safeParse(await c.req.json().catch(() => null));
@@ -3093,6 +3111,11 @@ app.post('/:id/status', async (c) => {
   if (STAGE_ORDER.indexOf(to) >= STAGE_ORDER.indexOf('sent')) {
     const refusal = await leaveDraftRefusal(sb, existing);
     if (refusal) return c.json(refusal, 400);
+  }
+  // Last, once nothing else can refuse the move: this one deletes.
+  if (isConfirmed(existing.status) && STAGE_ORDER.indexOf(to) < STAGE_ORDER.indexOf('awaiting_payment')) {
+    const refusal = await takePaymentsOff(sb, id, parsed.data.remove_payments);
+    if (refusal) return c.json(refusal.body, refusal.status);
   }
 
   const stamps = stageMetadataUpdate(to, existing);

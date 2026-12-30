@@ -86,14 +86,96 @@ beforeEach(() => {
   });
 });
 
-describe('moving a paid order back on the Progress timeline', () => {
-  it.fails('refuses to un-confirm while a payment is recorded, as /unconfirm does', async () => {
+describe('moving a paid order back below Awaiting Payment', () => {
+  const ET_PAYMENT = '77777777-7777-4777-8777-777777777771';
+  const CASH_PAYMENT = '77777777-7777-4777-8777-777777777772';
+  const BOTH = [ET_PAYMENT, CASH_PAYMENT];
+  const messages = () => (db.tables.order_logs ?? []).map((l) => String(l.message));
+
+  beforeEach(() => {
     db.tables.orders = [order({ status: 'in_progress', confirmed_at: '2026-07-04T10:00:00.000Z' })];
-    db.tables.payments = [{ id: 'p1', order_id: 'o1', amount: 56.5, paid_on: '2026-07-04' }];
+    db.tables.payments = [
+      { id: ET_PAYMENT, order_id: 'o1', amount: 56.5, paid_on: '2026-07-04', note: 'e-Transfer from Ada One' },
+      { id: CASH_PAYMENT, order_id: 'o1', amount: 20, paid_on: '2026-07-05', note: 'cash' },
+    ];
+    db.tables.etransfers = [
+      { id: 'et1', status: 'applied', order_id: 'o1', payment_id: ET_PAYMENT, amount: 56.5, sender: 'Ada One' },
+    ];
+  });
 
-    const res = await post(ordersApp, '/o1/status', { to: 'sent' });
+  it.each(['/o1/status', '/o1/revert'])('%s changes nothing until staff accept losing the payments', async (path) => {
+    for (const to of ['sent', 'draft']) {
+      const res = await post(ordersApp, path, { to });
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ code: 'payments_recorded' });
+    }
+    expect(stored()).toMatchObject({ status: 'in_progress', confirmed_at: '2026-07-04T10:00:00.000Z' });
+    expect(db.tables.payments).toHaveLength(2);
+  });
 
+  it.each(['/o1/status', '/o1/revert'])('%s takes them off, returns the e-Transfer, and moves the order', async (path) => {
+    expect((await post(ordersApp, path, { to: 'sent', remove_payments: BOTH })).status).toBe(200);
+    expect(stored()).toMatchObject({ status: 'sent', confirmed_at: null });
+    expect(db.tables.payments).toEqual([]);
+    // Pending again, and it remembers the order it came off.
+    expect(db.tables.etransfers[0]).toMatchObject({ status: 'pending', payment_id: null, order_id: 'o1' });
+  });
+
+  it('writes each payment to the activity log, so cash can be entered again', async () => {
+    await post(ordersApp, '/o1/status', { to: 'sent', remove_payments: BOTH });
+    expect(messages()).toContain(
+      'Payment of $56.50 (2026-07-04) taken off: the order is no longer confirmed. The e-Transfer from Ada One is back in the pending list.'
+    );
+    expect(messages()).toContain(
+      'Payment of $20.00 (2026-07-05, "cash") taken off: the order is no longer confirmed. It was entered by hand, so enter it again if the money is kept.'
+    );
+  });
+
+  it('refuses when a payment arrived that staff were not shown', async () => {
+    const res = await post(ordersApp, '/o1/status', { to: 'sent', remove_payments: [ET_PAYMENT] });
     expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'payments_changed' });
+    expect(db.tables.payments).toHaveLength(2);
+    expect(stored().status).toBe('in_progress');
+  });
+
+  it.each(['payments.select', 'etransfers.select', 'payments.delete'])('leaves the order where it is when %s fails', async (op) => {
+    db.failures[op] = { message: 'database unavailable' };
+    expect((await post(ordersApp, '/o1/status', { to: 'sent', remove_payments: BOTH })).status).toBe(500);
+    expect(stored()).toMatchObject({ status: 'in_progress', confirmed_at: '2026-07-04T10:00:00.000Z' });
+    expect(db.tables.payments).toHaveLength(2);
+    expect(db.tables.etransfers[0]).toMatchObject({ status: 'applied', payment_id: ET_PAYMENT });
+  });
+
+  it('stops half way when one payment cannot be removed, and the same request finishes the job', async () => {
+    let deletes = 0;
+    Object.defineProperty(db.failures, 'payments.delete', {
+      configurable: true,
+      get: () => (++deletes === 2 ? { message: 'database unavailable' } : undefined),
+    });
+    expect((await post(ordersApp, '/o1/status', { to: 'sent', remove_payments: BOTH })).status).toBe(500);
+    expect(stored().status).toBe('in_progress');
+    expect(db.tables.payments.map((p) => p.id)).toEqual([CASH_PAYMENT]);
+
+    expect((await post(ordersApp, '/o1/status', { to: 'sent', remove_payments: BOTH })).status).toBe(200);
+    expect(stored().status).toBe('sent');
+    expect(db.tables.payments).toEqual([]);
+  });
+
+  it('keeps the payments when a paid order moves between confirmed stages', async () => {
+    expect((await post(ordersApp, '/o1/status', { to: 'awaiting_payment' })).status).toBe(200);
+    expect(db.tables.payments).toHaveLength(2);
+  });
+
+  it('needs no acceptance when nothing was paid', async () => {
+    db.tables.payments = [];
+    expect((await post(ordersApp, '/o1/status', { to: 'sent' })).status).toBe(200);
+  });
+
+  it('does not bring a dismissed transfer back when the order is deleted later', async () => {
+    db.tables.etransfers = [{ id: 'et1', status: 'dismissed', order_id: 'o1', payment_id: null }];
+    expect((await post(ordersApp, '/o1', {}, 'DELETE')).status).toBe(200);
+    expect(db.tables.etransfers[0].status).toBe('dismissed');
   });
 });
 
