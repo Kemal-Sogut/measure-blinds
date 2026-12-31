@@ -6,25 +6,30 @@
 
 ## Where things stand
 
-**Customer page formatting (branch `feat/customer-page-format`, web + api):** the PDF part needs a manual API deploy.
+**Deploys:** the API now deploys automatically from `main`, like the web (set up 2026-12-30; `AI_GUIDELINES.md` §12).
+Migrations stay manual. The first automatic API build ran on 2026-12-31 (PR #98) and went live.
 
-**Orders list and customer record (branch `feat/lists-customer-record`, web + api, NOT deployed):** deploy the API
-before merging, because the web goes live on merge and needs the new route.
-
-**Order page (branch `fix/order-page`, web only):** stage-move wording, payment sheet and overflow fixes; see
+**Customer page formatting (branch `feat/customer-page-format`, web + api, no migration, live on merge):** see
 `knowledge/history/engine_features.md`.
 
-**Cancellation alerts (branch `feat/cancellation-alerts`, web + api, migration 60, NOT deployed):** apply migration 60,
-merge, then deploy the API.
+**Orders list and customer record (PR #101, web + api) are DEPLOYED 2026-12-31 (API Worker `b3d58e7e`, web
+`1efb7489`):** see `knowledge/history/engine_features.md`. The web needs this API's customer orders route, so never roll
+the API back on its own.
 
-**Email and e-Transfer matching fixes (branch `fix/emails-etransfers`, api only, NOT deployed):** see
-`knowledge/history/bug_fixes.md`. Needs a manual API deploy.
+**Order page (PR #100, web only) is DEPLOYED 2026-12-31 (web `a0b66f39`):** stage-move wording, payment sheet and
+overflow fixes; see `knowledge/history/engine_features.md`.
 
-**Order lifecycle fixes (branch `fix/order-lifecycle`, api only, NOT deployed):** see
-`knowledge/history/bug_fixes.md`. Needs a manual API deploy.
+**Cancellation alerts (PR #99, web + api) are DEPLOYED 2026-12-31 (migration 60 applied, API Worker `d26c19ff`, web
+`fe3694eb`):** see `knowledge/history/engine_features.md`.
 
-**Grouped changes in the updated-estimate email (branch `feat/grouped-change-email`, api only, NOT deployed):** see
-`knowledge/history/engine_features.md` 2026-12-25. Needs a manual API deploy.
+**Email and e-Transfer matching fixes (PR #98, api only) are DEPLOYED 2026-12-31 (API Worker `4447275e`):** see
+`knowledge/history/bug_fixes.md`.
+
+**Order lifecycle fixes (PR #97, api only) are DEPLOYED 2026-12-30 (API Worker `5af8ea75`):** see
+`knowledge/history/bug_fixes.md`.
+
+**Grouped changes in the updated-estimate email (PRs #95 and #96, api only) are DEPLOYED (live in API Worker `5af8ea75`):** see
+`knowledge/history/engine_features.md` 2026-12-25.
 
 **Audit remediation in progress; Plan 1 (access lock-down) is deployed (2026-11-17, API Worker `fae237da`, PR #76,
 migration 54 applied):** `/api/*` requires a `profiles` row, client-role table access is gone, CORS is exact-match,
