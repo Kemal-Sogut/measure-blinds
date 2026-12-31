@@ -6,6 +6,8 @@
 
 ## Where things stand
 
+**Customer page formatting (branch `feat/customer-page-format`, web + api):** the PDF part needs a manual API deploy.
+
 **Orders list and customer record (branch `feat/lists-customer-record`, web + api, NOT deployed):** deploy the API
 before merging, because the web goes live on merge and needs the new route.
 
