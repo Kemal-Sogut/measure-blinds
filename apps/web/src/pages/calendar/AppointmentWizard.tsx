@@ -144,13 +144,13 @@ export default function AppointmentWizard({
           appointment_time: time,
         });
       }
-      const emailed = Boolean(saved.customer?.email);
+      const what = kind === 'installation' ? 'Installation proposed' : 'Estimate appointment booked';
       toast.success(
-        kind === 'installation'
-          ? 'Installation proposed — customer emailed'
-          : emailed
-            ? 'Estimate appointment booked — customer emailed'
-            : 'Estimate appointment booked — no email on file, nothing sent'
+        !saved.customer?.email
+          ? `${what} — no email on file, nothing sent`
+          : saved.customer_emailed === false
+            ? `${what} — that email is turned off, nothing sent`
+            : `${what} — customer emailed`
       );
       void qc.invalidateQueries({ queryKey: ['orders', 'list'] });
       onClose();

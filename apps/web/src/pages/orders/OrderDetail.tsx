@@ -23,7 +23,7 @@
  * Layout (2026-09): three columns from `xl` up, one below.
  *   - Left: `OrderSectionRail` — Send / Download / Customer View on top,
  *     the section list (Order Details, Items, Payments, Appointments,
- *     Manufacturer, Logs) in the middle, Duplicate / Delete at the
+ *     Manufacturer, Emails, Logs) in the middle, Duplicate / Delete at the
  *     bottom. Collapsible to icons. Below xl the sections become a
  *     sticky tab strip (`OrderSectionTabs`) and the document actions
  *     move to the header's `OrderActionsMenu`.
@@ -91,6 +91,7 @@ import CopyLinkField from '../../components/CopyLinkField';
 import SendEstimatesDialog from '../estimates/SendEstimatesDialog';
 import { CustomerCard, OrderDatesCard } from './OrderHeaderCards';
 import OrderTitleCard from './OrderTitleCard';
+import { isEmailOn } from '../../lib/emailSwitches';
 import { orderPath } from '../../lib/orderPath';
 import { expiryFromPreset, presetFromDates, type ExpiryPresetId } from '../../lib/expiryTerms';
 import type { CardAccent } from '../../components/ui';
@@ -177,6 +178,7 @@ import { buildOrderPayload, toIso, withExpectedVersion } from './orderPayload';
 import BulkAddSheet from './BulkAddSheet';
 import EditRequestsCard from './EditRequestsCard';
 import OrderActivityLog from './OrderActivityLog';
+import OrderEmailsSection from './OrderEmailsSection';
 import CustomerAppointmentsCard from './CustomerAppointmentsCard';
 import OrderActionsMenu from './OrderActionsMenu';
 import PaymentSheet from './PaymentSheet';
@@ -1862,6 +1864,9 @@ export default function OrderDetail() {
     }
   }
 
+  /** Whether denying the request will email the customer; the sheet and the toast say which. */
+  const denialEmailOn = isEmailOn('cancellation_denied', company?.email_switches, existing?.email_switches);
+
   /** Opens the deny sheet, where the optional explanation is written. */
   function openCancelDeny() {
     setCancelDenyMessage('');
@@ -1884,7 +1889,7 @@ export default function OrderDetail() {
         message: cancelDenyMessage.trim() || undefined,
       });
       toast.success(
-        customer?.email ? `Request denied — ${customer.email} notified.` : 'Request denied.'
+        customer?.email && denialEmailOn ? `Request denied — ${customer.email} notified.` : 'Request denied.'
       );
       setSheet('none');
       setCancelDenyMessage('');
@@ -2098,8 +2103,10 @@ export default function OrderDetail() {
         )}
       </div>
       <p className="text-11px leading-snug text-text-muted">
-        The certificate is emailed automatically when the balance clears — 10 years on
-        products; motorization-related products are excluded.
+        {isEmailOn('warranty', company?.email_switches, existing?.email_switches)
+          ? 'The certificate is emailed automatically when the balance clears'
+          : 'The warranty email is turned off for this order (see Emails)'}{' '}
+        — 10 years on products; motorization-related products are excluded.
       </p>
       <div className="flex gap-2">
         <button
@@ -2840,6 +2847,10 @@ export default function OrderDetail() {
             {materialUsageTrigger}
           </section>
         );
+      case 'emails':
+        return id ? (
+          <OrderEmailsSection orderId={id} switches={existing?.email_switches} shop={company?.email_switches} />
+        ) : null;
       case 'logs':
         return id ? <OrderActivityLog orderId={id} /> : null;
     }
@@ -3253,7 +3264,9 @@ export default function OrderDetail() {
               Deny cancellation request
             </h2>
             <p className="mb-3 text-13px text-text-muted">
-              {customer?.email
+              {!denialEmailOn
+                ? 'The order stays confirmed. This email is turned off for this order, so the customer will not be notified.'
+                : customer?.email
                 ? `The order stays confirmed and we'll email ${customer.email} to let them know.`
                 : 'The order stays confirmed. This customer has no email address on file, so they will not be notified.'}
             </p>

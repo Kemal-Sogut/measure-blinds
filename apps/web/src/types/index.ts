@@ -100,6 +100,11 @@ export interface Appointment {
   /** Joined data — populated by the appointments API reads. */
   customer?: Customer;
   order?: Pick<Order, 'id' | 'order_number' | 'status'> | null;
+  /**
+   * On the answer to booking or moving a visit: whether the customer was
+   * emailed. False without an address or with that email turned off.
+   */
+  customer_emailed?: boolean;
 }
 
 /** Discount entry mode: fixed dollar amount or percentage of subtotal. */
@@ -224,6 +229,8 @@ export interface Order {
    */
   incomplete_items?: number;
   terms_snapshot: string | null;
+  /** This order's exceptions to the shop's email switches (migration 61). */
+  email_switches?: EmailSwitches;
   public_token: string | null;
   sent_at: string | null;
   confirmed_at: string | null;

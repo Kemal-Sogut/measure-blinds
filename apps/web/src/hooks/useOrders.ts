@@ -25,6 +25,7 @@ import {
 import { apiFetch, apiDownload } from '../lib/api';
 import { useDebouncedValue } from './useDebouncedValue';
 import { sendableKey } from './useSendEstimates';
+import type { EmailSwitches } from '../lib/emailSwitches';
 import type { Order, OrderLog, OrderEditRequest, OrderStatus, DiscountType, LineItem } from '../types';
 
 /** API envelope: every orders endpoint returns `{ data: T }`. */
@@ -411,6 +412,37 @@ function useCacheOrder() {
     void qc.invalidateQueries({ queryKey: ['orders', 'logs', data.id] });
     if (data.customer_id) void qc.invalidateQueries({ queryKey: sendableKey(data.customer_id) });
   };
+}
+
+/**
+ * Replaces one order's email exceptions (`lib/emailSwitches.ts`).
+ *
+ * The answer carries only the switches, so they are merged into the cached
+ * order, leaving an open editor's data alone. `isPending` lasts until the
+ * order has been read back; the page disables its controls meanwhile, since
+ * each save writes the whole set.
+ */
+export function useUpdateOrderEmails(): UseMutationResult<
+  Pick<Order, 'id' | 'email_switches'>,
+  Error,
+  { id: string; email_switches: EmailSwitches }
+> {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, email_switches }) =>
+      (
+        await apiFetch<Envelope<Pick<Order, 'id' | 'email_switches'>>>(`/api/orders/${id}/email-switches`, {
+          method: 'PUT',
+          body: JSON.stringify({ email_switches }),
+        })
+      ).data,
+    onSuccess: async (saved) => {
+      const key = ['orders', 'detail', saved.id];
+      qc.setQueryData<Order>(key, (order) => (order ? { ...order, email_switches: saved.email_switches } : order));
+      void qc.invalidateQueries({ queryKey: ['orders', 'logs', saved.id] });
+      await qc.invalidateQueries({ queryKey: key });
+    },
+  });
 }
 
 /** Creates an order; the Worker assigns order number + totals. */

@@ -28,6 +28,7 @@ export type OrderSectionId =
   | 'payments'
   | 'appointments'
   | 'manufacturer'
+  | 'emails'
   | 'logs';
 
 /** Menu metadata for one section. */
@@ -37,7 +38,7 @@ export interface OrderSectionMeta {
   label: string;
   /**
    * True when the section only makes sense for an order that already has
-   * a database row: payments, visits, the cut sheet and the activity trail
+   * a database row: payments, visits, the cut sheet, the email switches and the activity trail
    * all hang off the order id, which an unsaved order does not have yet.
    */
   requiresSaved: boolean;
@@ -50,6 +51,7 @@ export const ORDER_SECTIONS: readonly OrderSectionMeta[] = [
   { id: 'payments', label: 'Payments', requiresSaved: true },
   { id: 'appointments', label: 'Appointments', requiresSaved: true },
   { id: 'manufacturer', label: 'Manufacturer', requiresSaved: true },
+  { id: 'emails', label: 'Emails', requiresSaved: true },
   { id: 'logs', label: 'Logs', requiresSaved: true },
 ];
 

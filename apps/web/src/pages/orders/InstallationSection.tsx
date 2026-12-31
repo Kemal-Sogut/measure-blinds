@@ -125,12 +125,14 @@ export default function InstallationSection({
         appointment_time: time,
         message: message.trim() || undefined,
       };
-      if (appt) {
-        await reproposeMut.mutateAsync({ id: appt.id, input });
-      } else {
-        await createMut.mutateAsync({ kind: 'installation', order_id: orderId, ...input });
-      }
-      toast.success(`Installation time emailed to ${customerEmail ?? 'the customer'}.`);
+      const saved = appt
+        ? await reproposeMut.mutateAsync({ id: appt.id, input })
+        : await createMut.mutateAsync({ kind: 'installation', order_id: orderId, ...input });
+      toast.success(
+        saved.customer_emailed === false
+          ? 'Installation time saved. That email is turned off, so please tell the customer yourself.'
+          : `Installation time emailed to ${customerEmail ?? 'the customer'}.`
+      );
       onCloseSheet();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Could not propose the installation.');
@@ -174,7 +176,8 @@ export default function InstallationSection({
       title: 'Remove the installation time?',
       message:
         'The set installation visit is removed from the calendar. ' +
-        'If it is still upcoming and they have an email address, the customer is emailed that it is cancelled.',
+        'If it is still upcoming and they have an email address, the customer is emailed that it is cancelled, ' +
+        'unless that email is turned off.',
       done: 'Installation time removed.',
       failed: 'Could not remove the time.',
     });

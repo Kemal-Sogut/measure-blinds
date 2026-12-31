@@ -55,7 +55,11 @@ export default function ProposeVisitModal({ lead, onClose }: { lead: Lead; onClo
       },
       {
         onSuccess: ({ emailedTo }) => {
-          toast.success(`Proposal sent to ${emailedTo}. Lead marked handled.`);
+          toast.success(
+            emailedTo
+              ? `Proposal sent to ${emailedTo}. Lead marked handled.`
+              : 'Visit booked and lead marked handled. That email is turned off, so please tell them yourself.'
+          );
           onClose();
         },
         onError: (e) => toast.error(e.message),

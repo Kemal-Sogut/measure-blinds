@@ -123,11 +123,11 @@ export interface LeadProposalInput {
  * Emails the visitor a thank-you with a proposed in-home estimate time and
  * books it as a `proposed` estimate visit (`POST /api/leads/:id/propose`).
  * The Worker marks the lead handled in the same request. Resolves with the
- * updated lead and the address the email went to; a failed send rejects
- * and nothing is booked.
+ * updated lead and the address the email went to, or null when that email
+ * is turned off; a failed send rejects and nothing is booked.
  */
 export function useProposeLeadVisit(): UseMutationResult<
-  { lead: Lead; emailedTo: string },
+  { lead: Lead; emailedTo: string | null },
   Error,
   { id: string; input: LeadProposalInput }
 > {
@@ -136,7 +136,7 @@ export function useProposeLeadVisit(): UseMutationResult<
   return useMutation({
     mutationFn: ({ id, input }) =>
       withOverlapConfirm(askOverlap, async (force) => {
-        const res = await apiFetch<{ data: Lead; emailed_to: string }>(`/api/leads/${id}/propose`, {
+        const res = await apiFetch<{ data: Lead; emailed_to: string | null }>(`/api/leads/${id}/propose`, {
           method: 'POST',
           body: JSON.stringify(force ? { ...input, force: true } : input),
         });
