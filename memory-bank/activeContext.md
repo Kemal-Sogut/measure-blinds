@@ -6,6 +6,9 @@
 
 ## Where things stand
 
+**Orders list and customer record (branch `feat/lists-customer-record`, web + api, NOT deployed):** deploy the API
+before merging, because the web goes live on merge and needs the new route.
+
 **Order page (branch `fix/order-page`, web only):** stage-move wording, payment sheet and overflow fixes; see
 `knowledge/history/engine_features.md`.
 
