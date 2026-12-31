@@ -18,6 +18,9 @@
  *      these emails off (customers.review_opt_out_at). Each one carries
  *      the link to do so.
  *
+ * An email that is turned off, shop-wide or on the order, is skipped and
+ * not stamped, so turning it back on in time still sends it.
+ *
  * Every send is per-row best-effort: a failure is logged and the dedup
  * stamp is NOT written, so the next run retries just that row. A stamp that
  * cannot be saved after a send is tried three times and then logged,
@@ -35,6 +38,7 @@ import {
 } from './email';
 import { ensureCustomerToken } from './customerLink';
 import { greetingName } from './customerName';
+import { isEmailOn } from './emailSwitches';
 import { scheduleWindow, torontoDateISO, customerLocation } from './timeText';
 
 /** Env subset the jobs need (matches the Worker Env). */
@@ -105,7 +109,7 @@ export async function runDailyEmailJobs(env: JobsEnv): Promise<DailyJobsResult> 
     .from('appointments')
     .select(
       'id, kind, appointment_date, appointment_time, ' +
-        'customer:customers(*), order:orders(order_number, status)'
+        'customer:customers(*), order:orders(order_number, status, email_switches)'
     )
     .eq('status', 'confirmed')
     .eq('appointment_date', tomorrow)
@@ -120,7 +124,9 @@ export async function runDailyEmailJobs(env: JobsEnv): Promise<DailyJobsResult> 
     const orderNumber: string | undefined = visit.order?.order_number ?? undefined;
     const win = scheduleWindow(visit.appointment_date, visit.appointment_time);
     try {
-      await sendEmail(env, {
+      const outcome = await sendEmail(env, {
+        kind: isInstall ? 'install_reminder' : 'visit_reminder',
+        switches: { shop: company, order: visit.order },
         to: email,
         subject: isInstall
           ? `Reminder: installation tomorrow — ${orderNumber ?? ''}`.trim()
@@ -138,6 +144,7 @@ export async function runDailyEmailJobs(env: JobsEnv): Promise<DailyJobsResult> 
           locationText: customerLocation(visit.customer),
         }),
       });
+      if (outcome === 'off') continue;
       await recordSent(sb, 'appointments', 'reminder_sent_at', visit.id);
       if (isInstall) result.installReminders++;
       else result.appointmentReminders++;
@@ -154,7 +161,7 @@ export async function runDailyEmailJobs(env: JobsEnv): Promise<DailyJobsResult> 
     const oldest = torontoDateISO(-REVIEW_WINDOW_DAYS);
     const { data: installed } = await sb
       .from('orders')
-      .select('id, order_number, customer_id, installed_at, customer:customers(*)')
+      .select('id, order_number, customer_id, installed_at, email_switches, customer:customers(*)')
       .eq('status', 'installed')
       .not('installed_at', 'is', null)
       .is('review_request_sent_at', null);
@@ -183,10 +190,13 @@ export async function runDailyEmailJobs(env: JobsEnv): Promise<DailyJobsResult> 
       // switched these emails off (migration 57), or one already asked.
       if (!email || order.customer?.deleted_at || order.customer?.review_opt_out_at) continue;
       if (asked.has(String(order.customer_id))) continue;
+      if (!isEmailOn('review_request', { shop: company, order })) continue;
       try {
         // Best effort: without a token the email still goes, minus the link.
         const linkToken = await ensureCustomerToken(sb, order.customer.id).catch(() => null);
         await sendEmail(env, {
+          kind: 'review_request',
+          switches: { shop: company, order },
           to: email,
           subject: `How do your new blinds look?`,
           html: buildReviewRequestHtml({

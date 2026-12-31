@@ -29,6 +29,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { brandFromSettings, sendEmail } from './email';
 import { greetingName } from './customerName';
+import { emailOffMessage, isEmailOn } from './emailSwitches';
 import { fetchLogo, toBase64 } from './pdf';
 import { formatDateLong, torontoDateISO } from './timeText';
 import { buildWarrantyCoverage } from './warranty';
@@ -63,6 +64,8 @@ export type WarrantySkipReason =
 export type WarrantyIssueResult =
   | { status: 'sent'; sentAt: string; email: string }
   | { status: 'skipped'; reason: WarrantySkipReason }
+  /** Staff turned this email off, shop-wide or for this order. */
+  | { status: 'skipped'; reason: 'turned_off'; message: string }
   | { status: 'failed'; message: string };
 
 /** Options for one issue attempt. */
@@ -120,7 +123,7 @@ async function log(sb: SupabaseClient, orderId: string, message: string): Promis
  * balance has reached zero.
  *
  * Runs the guards in order (exists, paid in full, not already issued,
- * has an email), snapshots `warranty_starts_on` if it is not set yet,
+ * turned on, has an email), snapshots `warranty_starts_on` if it is not set yet,
  * renders the certificate, sends it as a PDF attachment, then stamps
  * `warranty_sent_at` and writes the activity log.
  *
@@ -166,6 +169,14 @@ export async function issueWarrantyIfPaid(
       await sb.from('orders').update({ warranty_starts_on: startsOn }).eq('id', orderId);
     }
 
+    // After the date snapshot: coverage starts whether or not it is emailed.
+    if (!isEmailOn('warranty', { shop: company, order })) {
+      // A staff press gets the message on screen; only the automatic send,
+      // which nobody is watching, leaves a line on the order.
+      if (!opts.force) await log(sb, orderId, 'Warranty not emailed — that email is turned off.');
+      return { status: 'skipped', reason: 'turned_off', message: emailOffMessage('warranty', order.order_number) };
+    }
+
     const email: string | undefined = order.customer?.email;
     if (!email) {
       await log(sb, orderId, 'Warranty not emailed — no email address on file.');
@@ -200,6 +211,8 @@ export async function issueWarrantyIfPaid(
     const viewUrl = order.public_token ? `${env.APP_URL}/customer/${order.public_token}` : env.APP_URL;
 
     await sendEmail(env, {
+      kind: 'warranty',
+      switches: { shop: company, order },
       to: email,
       subject: `Your warranty certificate ${order.order_number} from ${company.company_name || 'Blinds Nisa'}`,
       html: buildWarrantyEmailHtml({

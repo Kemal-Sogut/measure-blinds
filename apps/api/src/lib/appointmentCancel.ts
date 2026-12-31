@@ -50,7 +50,7 @@ export interface CancellableVisit {
   appointment_time: string;
   status: string;
   customer: Record<string, any> | null;
-  order?: { order_number?: string | null } | null;
+  order?: { order_number?: string | null; email_switches?: unknown } | null;
 }
 
 /** Statuses in which the customer has been told a time. */
@@ -120,7 +120,8 @@ interface CancelEnv {
 /**
  * Emails the customer that the visit is cancelled, when that is called for.
  *
- * @returns `'sent'`, or `'not_needed'` when {@link shouldAnnounceCancellation} says no.
+ * @returns `'sent'`, `'not_needed'` when {@link shouldAnnounceCancellation}
+ *          says no, or `'off'` when staff turned this email off.
  * @throws When the company settings cannot be read or the email is
  *         rejected, so the appointment route can refuse to delete.
  */
@@ -128,13 +129,15 @@ export async function announceVisitCancelled(
   env: CancelEnv,
   sb: SupabaseClient,
   visit: CancellableVisit
-): Promise<'sent' | 'not_needed'> {
+): Promise<'sent' | 'not_needed' | 'off'> {
   if (!shouldAnnounceCancellation(visit, torontoDateISO())) return 'not_needed';
   const { data: company } = await sb.from('company_settings').select('*').eq('id', 1).single();
   if (!company) throw new Error('Company settings not found');
   const win = scheduleWindow(visit.appointment_date, visit.appointment_time);
   const customer = visit.customer as Record<string, any>;
-  await sendEmail(env, {
+  return sendEmail(env, {
+    kind: visit.kind === 'installation' ? 'install_cancelled' : 'visit_cancelled',
+    switches: { shop: company, order: visit.order },
     to: customer.email,
     subject: visitCancelledSubject(visit.kind, win.dateText),
     html: buildVisitCancelledHtml({
@@ -147,5 +150,4 @@ export async function announceVisitCancelled(
       endText: win.endText,
     }),
   });
-  return 'sent';
 }

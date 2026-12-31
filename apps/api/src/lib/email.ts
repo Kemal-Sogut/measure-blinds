@@ -22,6 +22,7 @@
  * state untouched when a send fails.
  */
 
+import { isEmailOn, type EmailKind, type EmailSwitchSources } from './emailSwitches';
 import { isUpdateEmail } from './estimateEmailChanges';
 
 export { isUpdateEmail };
@@ -45,6 +46,10 @@ export interface EmailAttachment {
 
 /** Minimal Resend send request used by this app. */
 export interface EmailRequest {
+  /** Which switch governs this email (`lib/emailSwitches.ts`). */
+  kind: EmailKind;
+  /** The settings row, and the order row when the email is about one. */
+  switches: EmailSwitchSources;
   to: string;
   subject: string;
   html: string;
@@ -54,19 +59,25 @@ export interface EmailRequest {
 }
 
 /**
- * Sends an email through the Resend API.
+ * Sends an email through the Resend API, unless staff turned it off.
+ *
+ * The switch is checked here, not only by the callers, so no email can be
+ * sent past it. An email that is off is not an error: the caller gets
+ * `'off'` and must not record or report it as sent.
  *
  * @param env - Needs RESEND_API_KEY; RESEND_FROM optionally overrides
  *              the sender (must be on a Resend-verified domain);
  *              RESEND_REPLY_TO optionally sets where customer replies
  *              land (e.g. a shared inbox distinct from the send-from
  *              address)
+ * @returns `'sent'`, or `'off'` when the email's switch is off
  * @throws Error with Resend's message when the API responds non-2xx
  */
 export async function sendEmail(
   env: { RESEND_API_KEY: string; RESEND_FROM?: string; RESEND_REPLY_TO?: string },
   req: EmailRequest
-): Promise<void> {
+): Promise<'sent' | 'off'> {
+  if (!isEmailOn(req.kind, req.switches)) return 'off';
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
@@ -86,6 +97,7 @@ export async function sendEmail(
     const body = (await response.json().catch(() => null)) as { message?: string } | null;
     throw new Error(body?.message ?? `Email service error (${response.status})`);
   }
+  return 'sent';
 }
 
 /* ------------------------------------------------------------------ */
