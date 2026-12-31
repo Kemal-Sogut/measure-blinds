@@ -92,7 +92,7 @@
  * `title` is shown above its number when set.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import PaymentSection from '../../components/PaymentSection';
 import OrderProgress from './OrderProgress';
@@ -103,6 +103,7 @@ import { confirmSummary } from './confirmCopy';
 import LoadFailureCard from './LoadFailureCard';
 import { classifyLoadFailure, type LoadFailure } from './loadFailure';
 import EditRequestDialog from './EditRequestDialog';
+import ExpiredContact from './ExpiredContact';
 import RevisionInfo from './RevisionInfo';
 import type { RevisionStamp } from './revisionView';
 import { displayName } from '../../lib/customerName';
@@ -489,14 +490,25 @@ function TermsSection({
   );
 }
 
-/** Centered message card used by the terminal states. */
-function Message({ icon, title, body }: { icon: string; title: string; body: string }) {
+/** Centered message card used by the terminal states; `children` holds any actions. */
+function Message({
+  icon,
+  title,
+  body,
+  children,
+}: {
+  icon: string;
+  title: string;
+  body: string;
+  children?: ReactNode;
+}) {
   return (
     <div className="flex min-h-screen items-center justify-center bg-surface-muted px-4">
       <div className="w-full max-w-md rounded-2xl bg-surface-elevated p-8 text-center shadow-md">
         <div className="mb-3 text-4xl">{icon}</div>
         <h1 className="mb-2 text-xl font-semibold text-text-primary">{title}</h1>
         <p className="text-text-secondary">{body}</p>
+        {children}
       </div>
     </div>
   );
@@ -821,7 +833,9 @@ export default function CustomerView({
         icon="⏳"
         title="This estimate has expired"
         body="Please contact us for a new quote — we'd be happy to help."
-      />
+      >
+        <ExpiredContact company={estimate.company} orderNumber={estimate.order_number} />
+      </Message>
     );
   }
 
