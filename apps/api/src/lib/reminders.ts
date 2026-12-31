@@ -19,9 +19,12 @@
  *      the link to do so.
  *
  * Every send is per-row best-effort: a failure is logged and the dedup
- * stamp is NOT written, so the next run retries just that row.
+ * stamp is NOT written, so the next run retries just that row. A stamp that
+ * cannot be saved after a send is tried three times and then logged,
+ * because the same email may go out again on the next run.
  */
 
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { createSupabaseAdmin } from './supabase';
 import {
   sendEmail,
@@ -57,6 +60,27 @@ export interface DailyJobsResult {
   appointmentReminders: number;
   installReminders: number;
   reviewRequests: number;
+}
+
+/**
+ * Records that an email went out, trying three times.
+ *
+ * @throws When every attempt failed; the callers' per-row `catch` logs it
+ *         with the row it belongs to.
+ */
+async function recordSent(
+  sb: SupabaseClient,
+  table: 'appointments' | 'orders',
+  column: 'reminder_sent_at' | 'review_request_sent_at',
+  id: string
+): Promise<void> {
+  let reason = '';
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { error } = await sb.from(table).update({ [column]: new Date().toISOString() }).eq('id', id);
+    if (!error) return;
+    reason = error.message;
+  }
+  throw new Error(`the email was sent, but that could not be saved, so it may be sent again: ${reason}`);
 }
 
 /** Runs both daily jobs; see the module doc for what each does. */
@@ -114,10 +138,7 @@ export async function runDailyEmailJobs(env: JobsEnv): Promise<DailyJobsResult> 
           locationText: customerLocation(visit.customer),
         }),
       });
-      await sb
-        .from('appointments')
-        .update({ reminder_sent_at: new Date().toISOString() })
-        .eq('id', visit.id);
+      await recordSent(sb, 'appointments', 'reminder_sent_at', visit.id);
       if (isInstall) result.installReminders++;
       else result.appointmentReminders++;
     } catch (e) {
@@ -176,10 +197,7 @@ export async function runDailyEmailJobs(env: JobsEnv): Promise<DailyJobsResult> 
           }),
         });
         asked.add(String(order.customer_id));
-        await sb
-          .from('orders')
-          .update({ review_request_sent_at: new Date().toISOString() })
-          .eq('id', order.id);
+        await recordSent(sb, 'orders', 'review_request_sent_at', order.id);
         result.reviewRequests++;
       } catch (e) {
         console.error(`Review request failed for ${order.order_number}:`, e);

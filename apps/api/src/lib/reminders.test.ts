@@ -4,10 +4,6 @@
 /**
  * Tests for the daily email job (`reminders.ts`): who gets a day-before
  * visit reminder, who gets a review request, and that neither repeats.
- *
- * Cases marked `it.fails` are gaps found by the 2026-12-27 audit: they
- * state the wanted behaviour, which does not hold yet. Once fixed they turn
- * red; change `it.fails` to `it`.
  */
 
 import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
@@ -136,7 +132,7 @@ describe('review requests', () => {
     expect(sent).toHaveLength(0);
   });
 
-  it.fails('reports it when the sent stamp cannot be saved, since the email will repeat', async () => {
+  it('reports it when the sent stamp cannot be saved, since the email will repeat', async () => {
     db.tables.orders = [installed(3)];
     db.failures['orders.update'] = { message: 'database unavailable' };
     await runDailyEmailJobs(ENV);
