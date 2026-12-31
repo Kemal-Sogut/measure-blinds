@@ -14,7 +14,7 @@ describe('confirmSummary', () => {
   });
 
   it('formats whole dollars with cents', () => {
-    expect(confirmSummary(1200, 600)).toContain('$1200.00');
+    expect(confirmSummary(1200, 600)).toContain('$1,200.00');
     expect(confirmSummary(1200, 600)).toContain('$600.00');
   });
 
