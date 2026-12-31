@@ -6,6 +6,9 @@
 
 ## Where things stand
 
+**Email and e-Transfer matching fixes (branch `fix/emails-etransfers`, api only, NOT deployed):** see
+`knowledge/history/bug_fixes.md`. Needs a manual API deploy.
+
 **Order lifecycle fixes (branch `fix/order-lifecycle`, api only, NOT deployed):** see
 `knowledge/history/bug_fixes.md`. Needs a manual API deploy.
 
