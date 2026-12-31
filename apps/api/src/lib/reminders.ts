@@ -9,9 +9,11 @@
  *      day-before reminder once; `appointments.reminder_sent_at` is the
  *      dedup stamp, cleared whenever a new time is proposed. A visit whose
  *      order is already installed is skipped: the work is done.
- *   2. Review requests — orders marked installed 2+ days ago (Toronto
- *      calendar date of installed_at) get the Google-review email once
- *      (orders.review_request_sent_at dedup), only when the company has
+ *   2. Review requests — orders marked installed 2 to 14 days ago (Toronto
+ *      calendar date of installed_at) get the Google-review email. A
+ *      customer is asked ONCE, however many orders they have
+ *      (orders.review_request_sent_at on any of them), and only when the
+ *      company has
  *      a google_review_url configured and the customer has not switched
  *      these emails off (customers.review_opt_out_at). Each one carries
  *      the link to do so.
@@ -42,6 +44,13 @@ interface JobsEnv {
   /** Web app origin; the review email's opt-out link is built on it. */
   APP_URL: string;
 }
+
+/**
+ * How long after an installation a review is still worth asking for. The
+ * limit also stops the job writing to every past customer at once when the
+ * review link is first added in Settings.
+ */
+const REVIEW_WINDOW_DAYS = 14;
 
 /** How many of each email the run actually sent. */
 export interface DailyJobsResult {
@@ -121,18 +130,38 @@ export async function runDailyEmailJobs(env: JobsEnv): Promise<DailyJobsResult> 
   if (reviewUrl) {
     // Send on the 2nd Toronto calendar day after the install was marked.
     const cutoff = torontoDateISO(-2);
+    const oldest = torontoDateISO(-REVIEW_WINDOW_DAYS);
     const { data: installed } = await sb
       .from('orders')
-      .select('id, order_number, installed_at, customer:customers(*)')
+      .select('id, order_number, customer_id, installed_at, customer:customers(*)')
       .eq('status', 'installed')
       .not('installed_at', 'is', null)
       .is('review_request_sent_at', null);
-    for (const order of (installed ?? []) as Array<Record<string, any>>) {
+    const due = ((installed ?? []) as Array<Record<string, any>>).filter((order) => {
       const installedDay = torontoDateISO(0, new Date(order.installed_at as string));
+      return installedDay <= cutoff && installedDay >= oldest;
+    });
+    // Customers already asked, for any order. Read only when someone is due;
+    // if it cannot be read nobody is asked today, rather than asked twice.
+    const asked = new Set<string>();
+    if (due.length > 0) {
+      const { data: earlier, error: askedError } = await sb
+        .from('orders')
+        .select('customer_id')
+        .in('customer_id', [...new Set(due.map((o) => o.customer_id as string))])
+        .not('review_request_sent_at', 'is', null);
+      if (askedError) {
+        console.error('Review requests skipped, earlier requests could not be read:', askedError.message);
+        return result;
+      }
+      for (const o of earlier ?? []) asked.add(String(o.customer_id));
+    }
+    for (const order of due) {
       const email = order.customer?.email;
-      // Skipped: not due yet, nobody to write to, a soft-deleted customer,
-      // or one who switched these emails off (migration 57).
-      if (installedDay > cutoff || !email || order.customer?.deleted_at || order.customer?.review_opt_out_at) continue;
+      // Skipped: nobody to write to, a soft-deleted customer, one who
+      // switched these emails off (migration 57), or one already asked.
+      if (!email || order.customer?.deleted_at || order.customer?.review_opt_out_at) continue;
+      if (asked.has(String(order.customer_id))) continue;
       try {
         // Best effort: without a token the email still goes, minus the link.
         const linkToken = await ensureCustomerToken(sb, order.customer.id).catch(() => null);
@@ -146,6 +175,7 @@ export async function runDailyEmailJobs(env: JobsEnv): Promise<DailyJobsResult> 
             unsubscribeUrl: linkToken ? `${env.APP_URL}/email-preferences/${linkToken}` : undefined,
           }),
         });
+        asked.add(String(order.customer_id));
         await sb
           .from('orders')
           .update({ review_request_sent_at: new Date().toISOString() })

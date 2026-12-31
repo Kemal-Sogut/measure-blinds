@@ -115,16 +115,25 @@ describe('review requests', () => {
     expect(sent).toHaveLength(0);
   });
 
-  it.fails('does not ask about an installation from a year ago', async () => {
+  it('does not ask about an installation from a year ago', async () => {
     db.tables.orders = [installed(365)];
     await runDailyEmailJobs(ENV);
     expect(sent).toHaveLength(0);
   });
 
-  it.fails('asks a customer with two installed orders only once', async () => {
+  it('asks a customer with two installed orders only once', async () => {
     db.tables.orders = [installed(3), installed(3, { id: 'o2', order_number: 'F0307-226' })];
     await runDailyEmailJobs(ENV);
     expect(sent).toHaveLength(1);
+  });
+
+  it('does not ask a customer who was asked for an earlier order', async () => {
+    db.tables.orders = [
+      installed(200, { id: 'o0', order_number: 'F0101-126', review_request_sent_at: '2026-01-05T15:00:00.000Z' }),
+      installed(3),
+    ];
+    await runDailyEmailJobs(ENV);
+    expect(sent).toHaveLength(0);
   });
 
   it.fails('reports it when the sent stamp cannot be saved, since the email will repeat', async () => {
