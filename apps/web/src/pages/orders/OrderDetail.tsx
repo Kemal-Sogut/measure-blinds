@@ -163,6 +163,8 @@ import {
   serverFieldsByUid,
 } from './lineItemHydration';
 import RestoreDraftDialog from './RestoreDraftDialog';
+import { stageMovePrompt, transfersReturnedFrom, visitRemovedByMove } from './stageMove';
+import ReturnedTransfersCard from './ReturnedTransfersCard';
 import { clearDraft, loadDraft, saveDraft, type StoredOrderDraft } from './orderDraftStore';
 import { canRestoreRevision, draftsFromRevision } from './restoreRevision';
 import { PriceUpdateNotice } from './PriceUpdateNotice';
@@ -1556,8 +1558,10 @@ export default function OrderDetail() {
    * This is a bookkeeping action and NEVER emails the customer: sending
    * the estimate is the exclusive job of the Send button in the top bar
    * (see `openSend`). A backward move is destructive enough to
-   * name its consequence in the prompt — an order dropping below Ready
-   * loses its installation appointment.
+   * name its consequence in the prompt (`stageMovePrompt`) — an order
+   * dropping below Ready loses its installation appointment, and one
+   * dropping below Awaiting Payment loses its payments. The ids of the
+   * payments shown go with the request; the Worker refuses if there are more.
    *
    * The timeline is the ONLY place an order changes stage from this page
    * (the old Confirm / Reverse Confirmation / Mark Ready / Mark Installed
@@ -1583,30 +1587,24 @@ export default function OrderDetail() {
     }
     const reversesConfirmation = backward && curIdx >= confirmIdx && toIdx < confirmIdx;
     const confirmsOrder = !backward && curIdx < confirmIdx && toIdx >= confirmIdx;
+    const removedPayments = reversesConfirmation ? (existing?.payments ?? []) : [];
+    const removedVisitDate = visitRemovedByMove(installAppt, to);
+    const prompt = stageMovePrompt({
+      label,
+      backward,
+      reversesConfirmation,
+      confirmsOrder,
+      removedVisitDate,
+      removedPayments,
+    });
     const ok = await askConfirm({
-      title: reversesConfirmation
-        ? 'Reverse the confirmation?'
-        : confirmsOrder
-          ? 'Confirm this order?'
-          : backward
-            ? `Move back to "${label}"?`
-            : `Move to "${label}"?`,
-      message: backward
-        ? `The order moves back to "${label}". Later-stage progress is cleared.`
-        : `The order moves to "${label}".`,
-      confirmLabel: reversesConfirmation
-        ? 'Reverse confirmation'
-        : confirmsOrder
-          ? 'Confirm order'
-          : backward
-            ? 'Move back'
-            : 'Move',
-      tone: backward ? 'danger' : 'primary',
+      ...prompt,
+      message: <span className="whitespace-pre-line [overflow-wrap:anywhere]">{prompt.message}</span>,
     });
     if (!ok) return;
     if (!(await save())) return;
     try {
-      await setStatusMut.mutateAsync({ id, to });
+      await setStatusMut.mutateAsync({ id, to, removePayments: removedPayments.map((p) => p.id) });
       toast.success(`Status changed to ${label}.`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Could not change status.');
@@ -2737,6 +2735,13 @@ export default function OrderDetail() {
           <>
             {/* Open cancellation request — needs an answer before anything else */}
             {cancelRequestBanner}
+            <ReturnedTransfersCard
+              transfers={transfersReturnedFrom(pendingEtransfersQ.data, id, status)}
+              onRecord={(t) => {
+                openPayment();
+                applyEtransfer(t);
+              }}
+            />
             {/* Customer change requests: read before the order is edited.
                 Resolving one is not an edit, so it sits outside the fieldset. */}
             <EditRequestsCard

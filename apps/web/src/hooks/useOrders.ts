@@ -198,6 +198,8 @@ export interface PendingEtransfer {
   reference_message: string;
   received_at: string;
   raw_snippet: string;
+  /** The order it came off when that order was moved back; null otherwise. */
+  order_id: string | null;
 }
 
 const LIST_KEY = ['orders', 'list'] as const;
@@ -428,6 +430,7 @@ export function useCreateOrder(): UseMutationResult<Order, Error, OrderInput> {
 
 /** Updates a draft/sent order with full server recalculation. */
 export function useUpdateOrder(): UseMutationResult<Order, Error, { id: string; input: OrderInput }> {
+  const qc = useQueryClient();
   const cache = useCacheOrder();
   return useMutation({
     mutationFn: async ({ id, input }) =>
@@ -437,7 +440,11 @@ export function useUpdateOrder(): UseMutationResult<Order, Error, { id: string; 
           body: JSON.stringify(input),
         })
       ).data,
-    onSuccess: cache,
+    onSuccess: (data) => {
+      cache(data);
+      // A changed customer takes the installation visit with it.
+      void qc.invalidateQueries({ queryKey: ['appointments'] });
+    },
   });
 }
 
@@ -610,23 +617,40 @@ export function useMarkInstalled() {
  * The Worker reconciles the order's stage timestamps and clears a stale
  * installation appointment, so the order it returns is authoritative and
  * goes straight into the detail cache (which also refreshes the list and
- * the activity log, since the move writes a log line).
+ * the activity log, since the move writes a log line). Appointment reads
+ * are refetched too, or the page would go on showing a removed visit.
+ *
+ * `removePayments` names the payments staff agreed to take off when a
+ * confirmed order goes back to an estimate; the Worker refuses the move if
+ * the order holds any other. Their e-Transfers return to the pending list,
+ * so that is refetched. A failed move can have taken some payments off, or
+ * failed because the ledger changed, so the order is refetched then too.
  */
 export function useSetOrderStatus(): UseMutationResult<
   Order,
   Error,
-  { id: string; to: OrderStatus }
+  { id: string; to: OrderStatus; removePayments?: string[] }
 > {
+  const qc = useQueryClient();
   const cache = useCacheOrder();
   return useMutation({
-    mutationFn: async ({ id, to }) =>
+    mutationFn: async ({ id, to, removePayments }) =>
       (
         await apiFetch<Envelope<Order>>(`/api/orders/${id}/status`, {
           method: 'POST',
-          body: JSON.stringify({ to }),
+          body: JSON.stringify(removePayments?.length ? { to, remove_payments: removePayments } : { to }),
         })
       ).data,
-    onSuccess: cache,
+    onSuccess: (data) => {
+      cache(data);
+      void qc.invalidateQueries({ queryKey: ['appointments'] });
+      void qc.invalidateQueries({ queryKey: ETRANSFERS_KEY });
+    },
+    onError: (_error, { id }) => {
+      void qc.invalidateQueries({ queryKey: ['orders', 'detail', id] });
+      void qc.invalidateQueries({ queryKey: ['orders', 'logs', id] });
+      void qc.invalidateQueries({ queryKey: ETRANSFERS_KEY });
+    },
   });
 }
 
