@@ -2238,8 +2238,10 @@ export default function OrderDetail() {
    * the same request in a neutral style, where red would read as an
    * error rather than a call to act.
    *
-   * Confirm reverses the confirmation; Deny keeps it and emails the
-   * customer. Both are disabled together while either call is in flight.
+   * Accept cancellation reverses the confirmation; Deny request keeps it
+   * and emails the customer. Neither is labelled "Confirm", which on this
+   * page means confirming the order: the opposite. Both are disabled
+   * together while either call is in flight.
    */
   const cancelRequestBanner = existing?.cancel_requested_at && (
     <section className="rounded-xl border border-danger/30 bg-danger-tint p-4 shadow-md">
@@ -2266,7 +2268,7 @@ export default function OrderDetail() {
           disabled={resolveCancelMut.isPending}
           className="h-10 flex-1 rounded-sm bg-danger text-13px font-semibold text-white hover:opacity-90 disabled:opacity-40"
         >
-          Confirm
+          Accept cancellation
         </button>
         <button
           type="button"
@@ -2274,7 +2276,7 @@ export default function OrderDetail() {
           disabled={resolveCancelMut.isPending}
           className="h-10 flex-1 rounded-md border border-border-input bg-surface text-13px font-medium text-text-secondary hover:bg-surface-sunken disabled:opacity-40"
         >
-          Deny
+          Deny request
         </button>
       </div>
     </section>
@@ -2338,7 +2340,7 @@ export default function OrderDetail() {
                   disabled={setStatusMut.isPending || saving}
                   title={i < curIdx ? `Move back to ${stage.label}` : `Move to ${stage.label}`}
                   aria-label={i < curIdx ? `Move back to ${stage.label}` : `Move to ${stage.label}`}
-                  className={`flex h-6 w-6 items-center justify-center rounded-sm text-text-muted hover:bg-surface-sunken disabled:opacity-40 ${i < curIdx ? 'hover:text-brand-600' : 'hover:text-success'
+                  className={`flex h-11 w-full items-center justify-center rounded-sm text-text-muted hover:bg-surface-sunken disabled:opacity-40 ${i < curIdx ? 'hover:text-brand-600' : 'hover:text-success'
                     }`}
                 >
                   {i < curIdx ? (
@@ -2353,7 +2355,7 @@ export default function OrderDetail() {
                   )}
                 </button>
               ) : (
-                <span className="h-6" aria-hidden="true" />
+                <span className="h-11" aria-hidden="true" />
               )}
             </li>
           );
@@ -2743,7 +2745,7 @@ export default function OrderDetail() {
               resolvingId={resolveEditMut.isPending ? resolveEditMut.variables.requestId : null}
             />
             {renderTimelineCard(stageActionStrip)}
-            <fieldset disabled={readOnly} className="m-0 flex flex-col gap-4 border-0 p-0">
+            <fieldset disabled={readOnly} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
               <CustomerCard
                 customer={customer}
                 onPick={() => setSheet('customer')}
@@ -2772,7 +2774,7 @@ export default function OrderDetail() {
         );
       case 'items':
         return (
-          <fieldset disabled={readOnly} className="m-0 flex flex-col gap-4 border-0 p-0">
+          <fieldset disabled={readOnly} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
             {itemsView}
           </fieldset>
         );
