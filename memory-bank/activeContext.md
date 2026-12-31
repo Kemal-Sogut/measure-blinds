@@ -6,6 +6,9 @@
 
 ## Where things stand
 
+**Order page (branch `fix/order-page`, web only):** stage-move wording, payment sheet and overflow fixes; see
+`knowledge/history/engine_features.md`.
+
 **Cancellation alerts (branch `feat/cancellation-alerts`, web + api, migration 60, NOT deployed):** apply migration 60,
 merge, then deploy the API.
 
