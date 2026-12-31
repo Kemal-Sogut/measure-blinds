@@ -31,6 +31,7 @@ import { useConfirm } from '../../components/ui';
 import PageHeader from '../../components/PageHeader';
 import CustomerFields from '../../components/CustomerFields';
 import CustomerDetailView from './CustomerDetailView';
+import CustomerOrdersCard from './CustomerOrdersCard';
 import { displayName } from '../../lib/customerName';
 import {
   EMPTY_CUSTOMER_FORM,
@@ -210,6 +211,7 @@ export default function CustomerForm() {
         />
         <div className="page-container flex flex-col gap-4 py-4 md:py-6 lg:py-8 [--page-max:48rem]">
           <CustomerDetailView customer={existing} />
+          <CustomerOrdersCard customer={existing} />
         </div>
       </div>
     );

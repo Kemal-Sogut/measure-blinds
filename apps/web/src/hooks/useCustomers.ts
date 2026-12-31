@@ -24,7 +24,7 @@ import {
 } from '@tanstack/react-query';
 import { apiFetch } from '../lib/api';
 import { useDebouncedValue } from './useDebouncedValue';
-import type { Customer } from '../types';
+import type { Customer, OrderStatus } from '../types';
 
 /** API envelope: every customers endpoint returns `{ data: T }`. */
 interface Envelope<T> {
@@ -59,6 +59,34 @@ export function useCustomer(id: string | undefined): UseQueryResult<Customer> {
     queryKey: ['customers', 'detail', id],
     queryFn: async () => (await apiFetch<Envelope<Customer>>(`/api/customers/${id}`)).data,
     enabled: Boolean(id),
+  });
+}
+
+/** One row of a customer's history, as `GET /api/customers/:id/orders` returns it. */
+export interface CustomerOrder {
+  id: string;
+  order_number: string;
+  title: string | null;
+  status: OrderStatus;
+  order_date: string;
+  total: number;
+  amount_paid: number;
+  /** Incomplete items on a draft; 0 for every other status. */
+  incomplete_items: number;
+}
+
+/**
+ * Fetches every estimate and order of one customer, newest first.
+ *
+ * The key starts with the orders list prefix on purpose: every order
+ * mutation already invalidates `['orders', 'list']`, so this list refreshes
+ * with it and no mutation has to know about it.
+ */
+export function useCustomerOrders(customerId: string): UseQueryResult<CustomerOrder[]> {
+  return useQuery({
+    queryKey: ['orders', 'list', 'customer', customerId],
+    queryFn: async () =>
+      (await apiFetch<Envelope<CustomerOrder[]>>(`/api/customers/${customerId}/orders`)).data,
   });
 }
 

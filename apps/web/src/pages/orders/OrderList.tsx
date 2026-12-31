@@ -4,8 +4,10 @@
 /**
  * Orders page (`/orders`, the app's home screen) — confirmed orders only, awaiting payment
  * through installed (spec 2026-10-20 rev. 2026-10-22). Estimates live on
- * the Estimates page at `/estimates`; an order is born by confirming one, so this
- * page has no create action. Segmented tabs (All = every confirmed stage
+ * the Estimates page at `/estimates`; an order is born by confirming one, so the
+ * create action here, on the app's home screen, starts an estimate. The tab,
+ * search and page number are mirrored in the URL (`orderListView`), so Back
+ * from an order returns to the same list. Segmented tabs (All = every confirmed stage
  * via `status=confirmed` / Awaiting Payment / In Progress / Ready /
  * Installed) and debounced search feed either stacked cards (<lg) or the
  * table (lg+). Rows/cards open the order at its canonical
@@ -33,10 +35,11 @@
  */
 
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { format } from 'date-fns';
 import StatusBadge from '../../components/StatusBadge';
 import IncompleteBadge from '../../components/IncompleteBadge';
+import Pill from '../../components/ui/Pill';
 import SidebarToggle from '../../components/SidebarToggle';
 import { PAGE_CONTAINER } from '../../components/PageHeader';
 import { ListSkeleton } from '../../components/Skeleton';
@@ -45,6 +48,9 @@ import { Card, CardBody, StatTile } from '../../components/ui';
 import { useOrderList, type OrderTab } from '../../hooks/useOrders';
 import { orderPath } from '../../lib/orderPath';
 import OrderRowActions from './OrderRowActions';
+import { orderBalanceLabel } from './orderBalance';
+import { orderListViewToSearch, parseOrderListView, type OrderListView } from './orderListView';
+import { money } from './presentationMoney';
 import { displayName } from '../../lib/customerName';
 import type { Order, OrderStatus } from '../../types';
 import type { CardAccent } from '../../components/ui';
@@ -115,10 +121,40 @@ function customerName(order: Order): string {
   return order.customer ? displayName(order.customer) : '—';
 }
 
+/** An order's total with what is still owed on it underneath. */
+function OrderAmount({ order }: { order: Order }) {
+  const balance = orderBalanceLabel(order);
+  return (
+    <>
+      <span className="block">{money(order.total)}</span>
+      {balance && (
+        <span className={`block text-11px font-medium ${balance === 'Paid' ? 'text-success' : 'text-text-muted'}`}>
+          {balance}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** Marks a row whose customer has asked to cancel and is waiting for an answer. */
+function CancelFlag({ order }: { order: Order }) {
+  return order.cancel_requested_at ? <Pill tone="danger">Cancellation requested</Pill> : null;
+}
+
 export default function OrderList() {
-  const [tab, setTab] = useState<OrderTab>('confirmed');
-  const [term, setTerm] = useState('');
-  const [page, setPage] = useState(1);
+  const [params, setParams] = useSearchParams();
+  // The URL seeds the state and then follows it. The state leads because an
+  // input controlled by the URL drops characters while the router catches up.
+  const [view, setView] = useState<OrderListView>(() => parseOrderListView(params));
+  const { tab, term, page } = view;
+
+  /** Changes the view and mirrors it in the URL without adding a history step. */
+  function show(next: Partial<OrderListView>) {
+    const merged = { ...view, ...next };
+    setView(merged);
+    setParams(orderListViewToSearch(merged), { replace: true });
+  }
+
   const { data: orders, isLoading, error } = useOrderList(tab, term);
   const navigate = useNavigate();
 
@@ -133,8 +169,7 @@ export default function OrderList() {
 
   /** Switch tab and return to the first page of the new result. */
   function selectTab(next: OrderTab) {
-    setTab(next);
-    setPage(1);
+    show({ tab: next, page: 1 });
   }
 
   return (
@@ -150,6 +185,12 @@ export default function OrderList() {
           <h1 className="min-w-0 flex-1 truncate text-22px font-bold text-text-primary">
             Orders
           </h1>
+          <Link
+            to="/orders/new"
+            className="flex h-11 shrink-0 items-center gap-2 rounded-md bg-brand-600 px-4 text-13px font-semibold text-white shadow-sm hover:bg-brand-700"
+          >
+            + New Estimate
+          </Link>
         </div>
 
         {/* Status summary — unfiltered view only; see the module header.
@@ -217,10 +258,7 @@ export default function OrderList() {
             type="search"
             placeholder="Search order # or customer…"
             value={term}
-            onChange={(e) => {
-              setTerm(e.target.value);
-              setPage(1);
-            }}
+            onChange={(e) => show({ term: e.target.value, page: 1 })}
             className="h-11 w-full rounded-md border border-border-input bg-surface pl-9 pr-3 text-15px text-text-primary placeholder:text-text-muted"
           />
         </div>
@@ -267,13 +305,14 @@ export default function OrderList() {
                   <span className="mt-0.5 block font-mono text-13px text-text-muted">
                     {order.order_number}
                   </span>
+                  <CancelFlag order={order} />
                   <span className="mt-2 flex items-center justify-between">
                     <span className="text-xs text-text-muted">{shortDate(order.order_date)}</span>
-                    <span className="font-mono text-15px font-semibold text-text-primary">
+                    <span className="text-right font-mono text-15px font-semibold text-text-primary">
                       {Number(order.incomplete_items ?? 0) > 0 ? (
                         <IncompleteBadge count={Number(order.incomplete_items)} />
                       ) : (
-                        `$${Number(order.total).toFixed(2)}`
+                        <OrderAmount order={order} />
                       )}
                     </span>
                   </span>
@@ -293,7 +332,7 @@ export default function OrderList() {
           <div className="hidden lg:block">
             <Card className="overflow-hidden">
               <CardBody flush>
-                <div className="grid grid-cols-[1.2fr_1.6fr_1fr_1.1fr_0.6fr] border-b border-border-light bg-surface-sunken px-4 py-2.5 text-11px font-semibold uppercase tracking-[0.05em] text-text-muted">
+                <div className="grid grid-cols-[1.1fr_1.5fr_0.6fr_1.3fr_1fr] border-b border-border-light bg-surface-sunken px-4 py-2.5 pr-24 text-11px font-semibold uppercase tracking-[0.05em] text-text-muted">
                   <span>Order #</span>
                   <span>Customer</span>
                   <span>Date</span>
@@ -307,27 +346,28 @@ export default function OrderList() {
                   <div key={order.id} className="relative">
                   <button
                     onClick={() => navigate(orderPath(order))}
-                    className={`grid w-full grid-cols-[1.2fr_1.6fr_1fr_1.1fr_0.6fr] items-center bg-surface px-4 py-3 pr-24 text-left transition-colors hover:bg-surface-sunken ${
+                    className={`grid w-full grid-cols-[1.1fr_1.5fr_0.6fr_1.3fr_1fr] items-center bg-surface px-4 py-3 pr-24 text-left transition-colors hover:bg-surface-sunken ${
                       i > 0 ? 'border-t border-border-light' : ''
                     }`}
                   >
                     <span className="font-mono text-13px text-text-primary">
                       {order.order_number}
                     </span>
-                    <span className="text-13px font-semibold text-text-primary">
+                    <span className="min-w-0 truncate pr-3 text-13px font-semibold text-text-primary">
                       {customerName(order)}
                     </span>
                     <span className="text-13px text-text-secondary">
                       {shortDate(order.order_date)}
                     </span>
-                    <span>
+                    <span className="flex min-w-0 flex-wrap items-center gap-1">
                       <StatusBadge status={order.status} />
+                      <CancelFlag order={order} />
                     </span>
                     <span className="text-right font-mono text-13px font-semibold text-text-primary">
                       {Number(order.incomplete_items ?? 0) > 0 ? (
                         <IncompleteBadge count={Number(order.incomplete_items)} />
                       ) : (
-                        `$${Number(order.total).toFixed(2)}`
+                        <OrderAmount order={order} />
                       )}
                     </span>
                   </button>
@@ -359,7 +399,7 @@ export default function OrderList() {
             </span>
             <button
               type="button"
-              onClick={() => setPage(Math.max(1, currentPage - 1))}
+              onClick={() => show({ page: Math.max(1, currentPage - 1) })}
               disabled={currentPage <= 1}
               aria-label="Previous page"
               className="h-9 rounded-md border border-border-input bg-surface px-3 text-13px font-medium text-text-secondary hover:bg-surface-muted disabled:opacity-40"
@@ -371,7 +411,7 @@ export default function OrderList() {
             </span>
             <button
               type="button"
-              onClick={() => setPage(Math.min(totalPages, currentPage + 1))}
+              onClick={() => show({ page: Math.min(totalPages, currentPage + 1) })}
               disabled={currentPage >= totalPages}
               aria-label="Next page"
               className="h-9 rounded-md border border-border-input bg-surface px-3 text-13px font-medium text-text-secondary hover:bg-surface-muted disabled:opacity-40"

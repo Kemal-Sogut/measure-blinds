@@ -1,7 +1,14 @@
 # Engine Features / Feature History
 
+## 2026-12-30 — Orders list keeps its place; customer record shows its orders
+Branch `feat/lists-customer-record`, web + api, no migration. The API ships from the branch before the merge.
+- **Orders list:** tab, search and page are in the URL (`orderListView.ts`), so Back returns to the same list. Rows show
+  the balance or "Paid" and a "Cancellation requested" label. "+ New Estimate" is in the header.
+- **Customer record:** "Estimates and orders" card from the new `GET /api/customers/:id/orders`. Its cache key starts with
+  `['orders', 'list']`, so every order change refreshes it.
+
 ## 2026-12-30 — Order page: clearer stage moves, quicker payments, no overflow
-Branch `fix/order-page`, web only, live on merge.
+Branch `fix/order-page`, web only. DEPLOYED 2026-12-31 (PR #100, web `a0b66f39`).
 - **Stage moves** (`pages/orders/stageMove.ts`): the question names an installation visit the move removes and says the
   customer is not emailed. Moving a paid order back to Sent or Draft lists its payments, takes them off, and returns
   e-Transfers to the pending list; payments entered by hand must be entered again.
