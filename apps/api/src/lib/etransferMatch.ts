@@ -25,11 +25,21 @@ export interface OrderMatch {
   order_number: string;
 }
 
-/** Pulls an order number ("T0408-126") out of free text, or null. */
+/**
+ * Pulls an order number out of free text, or null.
+ *
+ * Accepts the printed form ("T0408-126") and the two ways people retype it
+ * on a phone: without the hyphen ("T0408126") or with a space instead
+ * ("T0408 126"). The retyped forms must start with a real day initial and
+ * stand alone, so a bank reference code is not read as an order. Always
+ * returns the printed form.
+ */
 export function extractOrderNumber(text: string | undefined | null): string | null {
   if (!text) return null;
-  const m = text.match(/[A-Za-z]\d{4}-\d{2,4}/);
-  return m ? m[0].toUpperCase() : null;
+  const printed = text.match(/[A-Za-z]\d{4}-\d{2,4}/);
+  if (printed) return printed[0].toUpperCase();
+  const retyped = text.match(/\b([SMTWF]\d{4})\s?(\d{3,4})\b/i);
+  return retyped ? `${retyped[1].toUpperCase()}-${retyped[2]}` : null;
 }
 
 function round2(n: number): number {

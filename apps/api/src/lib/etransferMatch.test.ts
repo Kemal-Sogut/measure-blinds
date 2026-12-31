@@ -61,7 +61,13 @@ describe('extractOrderNumber', () => {
     expect(extractOrderNumber('blinds deposit')).toBeNull();
   });
 
-  it.fails('reads a number typed without its hyphen, or with a space', () => {
+  it('reads a number typed without its hyphen, or with a space', () => {
     expect([extractOrderNumber('T0408126'), extractOrderNumber('T0408 126')]).toEqual(['T0408-126', 'T0408-126']);
+  });
+
+  it('does not read a bank reference or a longer code as an order number', () => {
+    expect(extractOrderNumber('ref C1204567')).toBeNull();
+    expect(extractOrderNumber('CAT0408126X')).toBeNull();
+    expect(extractOrderNumber('T040812634')).toBeNull();
   });
 });
