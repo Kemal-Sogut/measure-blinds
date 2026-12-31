@@ -4,10 +4,6 @@
 /**
  * Tests for the daily email job (`reminders.ts`): who gets a day-before
  * visit reminder, who gets a review request, and that neither repeats.
- *
- * Cases marked `it.fails` are gaps found by the 2026-12-27 audit: they
- * state the wanted behaviour, which does not hold yet. Once fixed they turn
- * red; change `it.fails` to `it`.
  */
 
 import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
@@ -83,14 +79,14 @@ describe('visit reminders', () => {
     expect(db.tables.appointments[0].reminder_sent_at).toBeNull();
   });
 
-  it.fails('does not say "installation tomorrow" for an order already installed', async () => {
+  it('does not say "installation tomorrow" for an order already installed', async () => {
     db.tables.orders = [installed(0)];
     db.tables.appointments = [visit({ order: { order_number: 'F0307-126', status: 'installed' } })];
     await runDailyEmailJobs(ENV);
     expect(sent).toHaveLength(0);
   });
 
-  it.fails('greets a customer with no first name properly', async () => {
+  it('greets a customer with no first name properly', async () => {
     db.tables.appointments = [visit({ customer: { ...CUSTOMER, first_name: '' } })];
     await runDailyEmailJobs(ENV);
     expect(sent).toHaveLength(1);
@@ -115,19 +111,28 @@ describe('review requests', () => {
     expect(sent).toHaveLength(0);
   });
 
-  it.fails('does not ask about an installation from a year ago', async () => {
+  it('does not ask about an installation from a year ago', async () => {
     db.tables.orders = [installed(365)];
     await runDailyEmailJobs(ENV);
     expect(sent).toHaveLength(0);
   });
 
-  it.fails('asks a customer with two installed orders only once', async () => {
+  it('asks a customer with two installed orders only once', async () => {
     db.tables.orders = [installed(3), installed(3, { id: 'o2', order_number: 'F0307-226' })];
     await runDailyEmailJobs(ENV);
     expect(sent).toHaveLength(1);
   });
 
-  it.fails('reports it when the sent stamp cannot be saved, since the email will repeat', async () => {
+  it('does not ask a customer who was asked for an earlier order', async () => {
+    db.tables.orders = [
+      installed(200, { id: 'o0', order_number: 'F0101-126', review_request_sent_at: '2026-01-05T15:00:00.000Z' }),
+      installed(3),
+    ];
+    await runDailyEmailJobs(ENV);
+    expect(sent).toHaveLength(0);
+  });
+
+  it('reports it when the sent stamp cannot be saved, since the email will repeat', async () => {
     db.tables.orders = [installed(3)];
     db.failures['orders.update'] = { message: 'database unavailable' };
     await runDailyEmailJobs(ENV);

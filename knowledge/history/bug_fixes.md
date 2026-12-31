@@ -1,5 +1,14 @@
 # Bug Fixes History
 
+## 2026-12-30 — Reminders, review requests and e-Transfer matching
+Branch `fix/emails-etransfers`, api only, no migration. NOT deployed.
+- **Reminders** (`lib/reminders.ts`): no "installation tomorrow" once the order is installed; `greetingName` for customers
+  without a first name.
+- **Review requests:** only for orders installed 2 to 14 days ago, and once per customer across all their orders.
+- **Sent stamps** are saved with up to three tries; a final failure is logged because the email may repeat.
+- **e-Transfers** (`lib/etransferMatch.ts`): order numbers are read without the hyphen or with a space. Without a number
+  the sender must carry the customer's first and last name; anything else waits in the pending list.
+
 ## 2026-12-29 — Order lifecycle: every route leaves the same state
 Branch `fix/order-lifecycle`, api only, no migration. NOT deployed.
 - **Moving a paid order back below Awaiting Payment:** `/status` and `/revert` take its payments off, only when the
