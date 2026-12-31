@@ -6,12 +6,13 @@
  *
  * Two signals, tried in order:
  *   1. An explicit order number in the payment message (fast path).
- *   2. A confident customer-name + amount match: the sender's name maps
- *      to exactly one customer whose single open order's outstanding
- *      balance OR standard 50% deposit equals the amount.
+ *   2. A confident customer-name + amount match: the sender carries the
+ *      customer's first AND last name, and exactly one open order of the
+ *      matching customers has an outstanding balance OR standard 50%
+ *      deposit equal to the amount.
  *
- * Anything ambiguous (unknown sender, several candidate orders, amount
- * mismatch) returns null so the payment is parked for manual assignment.
+ * Anything ambiguous (unknown sender, only one name in common, several
+ * candidate orders, amount mismatch) returns null so the payment is parked for manual assignment.
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -57,6 +58,11 @@ function sanitizeToken(t: string): string {
   return t.replace(/[,.()%_*]/g, ' ').trim();
 }
 
+/** The lower-case words of a name, cleaned the way the sender's are. */
+function nameWords(name: unknown): string[] {
+  return sanitizeToken(String(name ?? '').toLowerCase()).split(/\s+/).filter(Boolean);
+}
+
 export async function resolveOrder(
   sb: SupabaseClient,
   amount: number,
@@ -92,22 +98,16 @@ export async function resolveOrder(
     .is('deleted_at', null)
     .limit(50);
 
-  const senderLower = sender.toLowerCase();
-  const senderTokens = new Set(tokens.map((t) => t.toLowerCase()));
+  const senderWords = new Set(nameWords(sender));
   const matchedIds = (customers ?? [])
     .filter((cu) => {
-      const first = String(cu.first_name ?? '').toLowerCase();
-      const last = String(cu.last_name ?? '').toLowerCase();
-      const full = `${first} ${last}`.trim();
-      // Full name present in the sender, OR a sender token equals the
-      // customer's first or last name. The latter enables first-name-only
-      // transfers (e.g. "Kemal") to match — the amount + single-candidate
-      // checks below keep that safe.
-      return (
-        (!!first && !!last && senderLower.includes(full)) ||
-        (!!first && senderTokens.has(first)) ||
-        (!!last && senderTokens.has(last))
-      );
+      const first = nameWords(cu.first_name);
+      const last = nameWords(cu.last_name);
+      // Both names, in any order, middle names ignored. One name in common
+      // is not enough: a stranger with the same first name and a round
+      // amount would pay off somebody else's order. Those are assigned by
+      // hand from the pending list.
+      return first.length > 0 && last.length > 0 && [...first, ...last].every((w) => senderWords.has(w));
     })
     .map((cu) => cu.id);
   if (matchedIds.length === 0) return null;
