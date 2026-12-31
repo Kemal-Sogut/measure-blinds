@@ -9,7 +9,7 @@
 **Deploys:** the API now deploys automatically from `main`, like the web (set up 2026-12-30; `AI_GUIDELINES.md` §12).
 Migrations stay manual. The first automatic API build ran on 2026-12-31 (PR #98) and went live.
 
-**Customer page formatting (branch `feat/customer-page-format`, web + api, no migration, live on merge):** see
+**Customer page formatting (PR #102, web + api) is DEPLOYED 2026-12-31 (API Worker `4a5e2d82`, web `22f3901a`):** see
 `knowledge/history/engine_features.md`.
 
 **Orders list and customer record (PR #101, web + api) are DEPLOYED 2026-12-31 (API Worker `b3d58e7e`, web
@@ -60,8 +60,7 @@ Orders is the home screen (Estimates moved to `/estimates`). See `knowledge/hist
 large). All `text-[Npx]` classes became scaled `text-Npx` tokens. Never add a new `text-[Npx]`; see systemPatterns
 "Font sizes scale from one variable".
 
-**Current branch `feat/website-lead-form` (on `origin/main` `f66424c`; commit `037e6b5` plus uncommitted follow-ups,
-not deployed), web + api + MIGRATION 52 APPLIED BY HAND 2026-11-04, MIGRATION 53 WRITTEN, NOT APPLIED:** the website
+**Website leads (merged and deployed, migrations 52 and 53 applied), web + api:** the website
 "Free Estimate" form gets its backend. `POST /intake/lead`
 (public, rate-limited, honeypot + fill-time, optional Turnstile) stores a `leads` row and links it to the customer
 with the same email (never writing to it, since Plan 5) or creates one; adds a `lead_received` Notifications row and emails
@@ -69,12 +68,9 @@ with the same email (never writing to it, since Plan 5) or creates one; adds a `
 (emails a thank-you + a proposed estimate time, books a `proposed` estimate visit, marks the lead handled), Handled
 and Delete; the Inbox list has the same Handled / Delete icons. The WordPress snippet is in
 `knowledge/history/engine_features.md` 2026-11-04. Verified by tests and a throwaway harness at 1280/768/375 px;
-not exercised against the live DB. **Deploy order:** apply migration 53 and deploy the API together (53 changes
-the status CHECK), then the web, then paste the snippet. Live DB checked read-only 2026-11-04: migrations 50 and 51 are applied, and the API Worker was last
-deployed 2026-11-04 04:39 UTC (PR #68's merge).
+not exercised against the live DB.
 
-**Current branch `feat/dual-shades` (not merged to main, not deployed), web + api + migration 51 (APPLIED to
-`lgbxxlwsdeuhdgzrjjen` 2026-11-03 — the type is live in the DB; deploy Worker then web promptly):** **Dual Shades blind type** — a
+**Dual Shades (merged and deployed, migration 51 applied), web + api:** **Dual Shades blind type** — a
 front and a back fabric on one headrail. Price = area x (front + back rate); control and bottom-rail legs doubled,
 cassette/installation once (worked example $445). The back fabric is a `materials` catalogRef
 (`back_material_id`), required before the order leaves draft; `back_color` is display-only
@@ -106,13 +102,7 @@ the leave guard); the local app talks to the live Supabase project. Write-up:
 `knowledge/history/engine_features.md` 2026-11-02 and `bug_fixes.md` 2026-11-03; spec
 `knowledge/specs/2026-11-02-incomplete-draft-items-design.md`.
 
-**Deploying this branch:** it carries main's undeployed work, so main's order applies first: apply migration 50,
-then deploy the Worker (api), then the web. The web must not go out before the Worker: a new web app against an
-old Worker gets 400s on null panels / material. Before deploying, run a read-only count of non-draft blind rows
-with an empty `trim(blinds_type)`; those orders would become unsavable from the editor until a type is chosen.
-
-**On `origin/main` (PRs #64–#65, branch `estimate-revisions`; not deployed), api + web, MIGRATION 50
-WRITTEN BUT NOT APPLIED:** estimate revisions. A send snapshots what the customer was shown
+**Estimate revisions (PRs #64–#65; deployed, migration 50 applied), api + web:** A send snapshots what the customer was shown
 (`order_revisions.snapshot`, plus a staff-only `source` copy used to restore); the customer page
 serves the latest snapshot while the estimate is `sent`/`expired` (live again from
 `awaiting_payment`; orders sent before this shipped have no revision and stay live), the staff
@@ -128,24 +118,21 @@ refused (409) if the page showed an older version than the latest. The customer 
 latest sent version and its "Updated <date> · version N" chip; nothing about earlier versions
 (history, change lines, old quotes) is served on any `/public/*` route (removed 2026-10-29). Final-review fixes are in
 (see the engine_features "Final review fixes" sub-entry). Not exercised
-against a live database or in a browser. **Apply migration 50 first, then deploy the API, then
-the web.** Details: `knowledge/history/engine_features.md` 2026-10-26; patterns in
+against a live database or in a browser. Details: `knowledge/history/engine_features.md` 2026-10-26; patterns in
 `systemPatterns.md` "Estimate revisions".
 
-**Legacy-data hardening, Phase 0 (on `origin/main`, code NOT deployed), MIGRATION 49
+**Legacy-data hardening, Phase 0 (deployed), MIGRATION 49
 APPLIED and price-lock BACKFILL RUN 2026-10-25:** catalog rows are archived, never deleted. Settings DELETE stamps
 `archived_at` + `active = false`; `line_items` FKs are `ON DELETE RESTRICT`; list endpoints still
 return archived rows and the Settings pages hide them. `price_basis` is parsed (`isPriceBasis`)
 everywhere it is read. `apps/api/scripts/backfill-price-locks.ts --apply` froze all 28 unlocked items on 6
-orders at their stored price (0 left; every lock equals `base_unit_price ?? unit_price`). Still
-to do: **deploy the API, then the web** — until the API ships, a Settings delete of a row in use
-fails with a raw FK error instead of archiving. The audit
+orders at their stored price (0 left; every lock equals `base_unit_price ?? unit_price`). The audit
 behind it, with Phases 1–4 (fingerprint code-drift guard, read-side adapter, stored breakdown +
 `pricing_version`, legacy fixture corpus), is `docs/legacy-data-audit.md` (local-only). Note:
 migration 48 (incl. the `quoted_notice_ack_*` columns) IS applied — verified against the live
 schema 2026-10-25. See `knowledge/history/bug_fixes.md` 2026-10-25 (Phase 0).
 
-**On `origin/main` (multi-estimate-send PRs #56–#61; not deployed), web + api, migration 48 IS
+**On `origin/main` (multi-estimate-send PRs #56–#61; deployed), web + api, migration 48 IS
 applied (see Phase 0 above):** sent estimates are now immune to
 hardware options added to their blind type afterwards, and say so when a price moves. Adding
 the first installation option for a type used to make **Present to customer** unreachable on
@@ -166,11 +153,11 @@ Sending again clears both notices, including the per-item one, which needed
 `applyServerFields` to refresh the server-owned draft fields after the refetch (drafts hydrate
 once). Verified api 736 / web 562, `tsc` clean both sides, oxlint clean apart from the
 pre-existing `public/embed/lead-form.js` warning. NOT exercised against a live database.
-Deploy the API, then the web. See
+See
 `knowledge/history/bug_fixes.md` and `engine_features.md` 2026-10-25, spec
 `knowledge/specs/2026-10-25-sent-estimate-price-freeze-design.md`.
 
-**On `origin/main` (PR #56; not deployed), web + api, NO migration:** the **multi-estimate
+**On `origin/main` (PR #56; deployed), web + api, NO migration:** the **multi-estimate
 send**. Sending is one customer-scoped action: a **Send
 estimates** dialog (opened from the customer group on the Estimates page, or from the Send
 button on an estimate's own page, which saves first) lists that customer's valid estimates
@@ -180,18 +167,17 @@ button on an estimate's own page, which saves first) lists that customer's valid
 replaces the deleted `POST /api/orders/:id/send`. A send writes `sent` BEFORE freezing prices;
 partial failure is a 200 `{ sent, announced, failed }`; a failed email is a 502 with no write.
 Already-`sent` rows are re-announced only (no un-share). Verified api 700 / web 532, `tsc` +
-oxlint clean; the dialog has not been exercised in a browser against a live database. Deploy the
-API before the web. See `knowledge/history/engine_features.md` 2026-10-24.
+oxlint clean; the dialog has not been exercised in a browser against a live database. See `knowledge/history/engine_features.md` 2026-10-24.
 
-**On `origin/main` (PR #55; not deployed), web + api, no migration:**
+**On `origin/main` (PR #55; deployed), web + api, no migration:**
 Delete conversation on the Inbox thread page — app only, Titan keeps the mail
-(`DELETE /api/inbox/:id`; engine_features 2026-10-22). Deploy the API before the web.
+(`DELETE /api/inbox/:id`; engine_features 2026-10-22).
 
-**On `origin/main` (PRs #62–#63; not deployed), web-only:** every confirmation is an in-app dialog
+**On `origin/main` (PRs #62–#63; deployed), web-only:** every confirmation is an in-app dialog
 (`ui/ConfirmProvider`, `useConfirm`; `window.confirm` is gone) and line-item deletes ask first
 (`DeleteItemsDialog`). See `knowledge/history/engine_features.md` 2026-10-26.
 
-Also on `origin/main` (not deployed; **migration 47 is applied** to
+Also on `origin/main` (deployed; **migration 47 is applied** to
 `lgbxxlwsdeuhdgzrjjen`): multiple estimates per customer. `/` is the **Estimates** page (grouped by
 customer, newest first), `/orders` is confirmed-only, staff URLs are `/<customer-slug>/<order-number>`
 (old `/orders/:id` links redirect), and each customer has one link `/c/:token` listing live estimates and
@@ -204,30 +190,30 @@ Inbox rows, category tabs and the sidebar, plus a "New email" Notifications entr
 email. Same branch: the sync now runs every minute 08:00–22:00 Toronto (every 10 min overnight),
 sized for the Workers Free plan's 10 ms CPU per cron run. Migration 46 is applied. See
 `knowledge/history/engine_features.md` 2026-10-21 (Inbox unread dots; Inbox sync every minute).
-Same branch: an **All** tab (first, default) on the Inbox — `GET /api/inbox?category=all`;
-deploy the API before the web (engine_features 2026-10-21, Inbox "All" tab).
+Same branch: an **All** tab (first, default) on the Inbox — `GET /api/inbox?category=all`
+(engine_features 2026-10-21, Inbox "All" tab).
 
-**Newest, uncommitted, web-only, no migration:** an **eye icon beside the order number** in the
+**On `main` (deployed), web-only, no migration:** an **eye icon beside the order number** in the
 order header: grey once the estimate is sent, green once the customer opened their order page
 (`customer_viewed_at`). See `knowledge/history/engine_features.md` 2026-10-21.
 
-**Newest, on branch `feat/titan-inbox` (not deployed), web + api; migration 45 APPLIED
-2026-10-21, still needs two Worker secrets before deploy:** the **Titan inbox**. A 5-minute cron reads
+**Titan inbox (merged and deployed), web + api; migration 45 APPLIED
+2026-10-21; syncs only while its two Worker secrets are set:** the **Titan inbox**. A 5-minute cron reads
 info@blindsnisa.com (INBOX + Sent, read-only IMAP) into `email_threads` / `email_messages`;
 `/inbox` shows conversations per category tab as a bubble thread (customer left, shop right);
-Settings → Email Rules sorts new conversations and shows sync health. Before deploying the API:
+Settings → Email Rules sorts new conversations and shows sync health. The secrets:
 `wrangler secret put TITAN_IMAP_USER` and `TITAN_IMAP_PASSWORD`
 (dashboard or CLI; the sync skips quietly until both exist). Not yet run against the real
 mailbox. See `knowledge/history/engine_features.md` 2026-10-21 (Titan inbox).
 
-**Newest, uncommitted, web + api, needs DATABASE migration 44 applied before deploy:** a new
+**On `main` (deployed, migration 44 applied), web + api:** a new
 **Sheer** blind type that prices exactly like Curtains (`SheerBlindType extends
 CurtainsBlindType`, reuses `CurtainsForm`, per-metre Materials label + Pleat Types link).
 Migration 44 adds the row and copies Curtains' hardware scoping/defaults. See
 `knowledge/history/engine_features.md` 2026-10-10.
 
 **Previously (2026-09-16):**
-**Newest, uncommitted, web + api, needs DATABASE migration 43 applied before deploy:** a
+**On `main` (deployed, migration 43 applied), web + api:** a
 **Notifications page** (bell icon in the sidebar between Calendar and Settings, `/notifications`).
 Lists customer edit requests, customer confirmations and incoming e-Transfers (applied or
 pending), newest first, 15 per page with a bottom pager (`?page=`). Order alerts open the order;
@@ -237,7 +223,7 @@ e-Transfer alerts don't link. New table `notifications`
 `webhook.ts` (both branches), reader `GET /api/notifications`. No unread state or badge.
 Verified by tests + mocked harness only. See `knowledge/history/engine_features.md`, 2026-09-16.
 
-**Newest, on `main` (not deployed), web + small api, no migration:** the **order page is now a
+**On `main` (deployed), web + small api, no migration:** the **order page is now a
 section menu + one section + pricing panel**. Left rail (xl+): Send/Download/Customer View,
 sections (Order Details, Items, Payments, Appointments, Manufacturer, Logs), Duplicate/Delete;
 collapsible. Middle: only the selected section (`?view=`) with its own buttons. Right: pricing
@@ -248,7 +234,7 @@ moves explicitly; Present to Customer is the Progress card's footer; Propose Ins
 Mark Installed are in the Installation card (Appointments). `GET /api/appointments` gained an
 optional `customer_id` filter. See `knowledge/history/engine_features.md`, 2026-09-16 and 2026-09-12.
 
-**Newest, on `main` (not deployed), api-only, no migration:** the **invoice email now shows the
+**On `main` (deployed), api-only, no migration:** the **invoice email now shows the
 balance due, not the full total**. `send-invoice` derives paid-to-date and balance from the
 ledger; the card lists Order total + Paid to date, then "Balance due" (or "Paid in full"). PDF
 unchanged. See `knowledge/history/bug_fixes.md`, 2026-09-16.
@@ -261,7 +247,7 @@ Estimate" and a "Review & confirm your estimate" button. The PDF (`customerCta(d
 prints a bold instruction above a "Review & confirm online" button on estimates; invoices are
 unchanged. See `knowledge/history/engine_features.md`, 2026-09-12 and 2026-10-24.
 
-**Newest, uncommitted, web-only, no migration:** the **Material usage panel is now a read-only
+**On `main` (deployed), web-only, no migration:** the **Material usage panel is now a read-only
 fabric report**. Every per-m² give-back went away — the per-material rate boxes, the
 order-wide `$/m²` and `$/m` calculator, and `giveBackAmount` / `rowGiveBack` /
 `applyGiveBackPart` / `ORDER_WIDE_GIVE_BACK` with them — because their rates were session
@@ -279,7 +265,7 @@ per-unit totals, Select all matching the order total, Clear, the mixed-state row
 STILL not seen inside the real order page — see the blocker below. Write-up in
 `knowledge/history/engine_features.md`, 2026-09-09.
 
-**Newest, uncommitted, and needing its own DATABASE migration applied before deploy:**
+**On `main` (deployed, migration 41 applied):**
 **customer edit requests** (migration 41,
 `supabase/migrations/20260826000041_order_edit_requests.sql`). A new `order_edit_requests`
 table (`order_id` → orders ON DELETE CASCADE, `message`, `created_at`, `resolved_at`;
@@ -299,11 +285,10 @@ trail carry it; Confirm is NOT blocked by an open request and Request Edit is NO
 terms tick. Amber, not red — red stays reserved for the cancellation banner. Full write-up in
 `knowledge/history/engine_features.md`, 2026-08-26; spec in
 `knowledge/specs/2026-08-26-edit-requests-design.md`. Verified: `tsc` clean both workspaces,
-`oxlint` clean, api 447/447, web 425/425. NOT seen in a browser and NOT deployed; the routes
-500 until migration 41 is applied to project `lgbxxlwsdeuhdgzrjjen`.
+`oxlint` clean, api 447/447, web 425/425. Deployed, with migration 41 applied.
 ## Where things stand (as of 2026-09-03)
 
-**Current branch: `claude/order-deletion-cascade-hiotl7`** (not merged, not deployed). Order
+**Order deletion (merged and deployed).** Order
 deletion now has one owner, `apps/api/src/lib/orderDelete.ts`, called by `DELETE
 /api/orders/:id`. A deleted order takes line items, activity log, payments, change requests,
 the installation appointment and every stage stamp with it (all by FK cascade) and leaves the
@@ -312,13 +297,12 @@ customer, their estimate visits, and the `etransfers` inbox standing. The fix it
 `status = 'applied'` pointing at nothing — invisible to `/api/payments/pending` and to every
 order page. They are now released back to the pending inbox BEFORE the order row goes (and
 re-applied if the delete fails). **Migration 42
-(`20260903000042_release_stranded_etransfers.sql`) is NOT yet applied** to project
-`lgbxxlwsdeuhdgzrjjen`; it is data-only and frees the one row earlier deletions already
-stranded. Web side: both delete confirmations name what goes, and `useDeleteOrder` now also
+(`20260903000042_release_stranded_etransfers.sql`) has nothing left to do:** it is data-only, and a
+read-only check on 2026-12-31 found no stranded transfers. Web side: both delete confirmations name what goes, and `useDeleteOrder` now also
 invalidates `['appointments']` and `['payments','pending']`. Write-ups in
 `knowledge/history/engine_features.md` and `bug_fixes.md`, both 2026-09-03.
 
-**Merged to `main` (PR #45): `feat/customer-edit-mode`** (not deployed). `/customers/:id` now
+**Merged to `main` (PR #45): `feat/customer-edit-mode`** (deployed). `/customers/:id` now
 opens READ-ONLY and a pen button enters edit mode; the order editor's customer card got the
 same pen, opening `components/CustomerEditModal` so a wrong number or street can be corrected
 without leaving the order. The editable form was extracted to `lib/customerForm.ts` (pure
@@ -340,11 +324,6 @@ suggestion dropdown over any freshly LOADED address, because `selectionLocked` s
 and the debounce effect runs on mount. It now starts locked when the field mounts with a value.
 See `knowledge/history/bug_fixes.md` 2026-09-02.
 
-**Still outstanding from the 2026-08-26 edit-requests work (now committed on `main` at
-`925d7b1`): migration 41 has NOT been applied** to project `lgbxxlwsdeuhdgzrjjen`
-(`supabase/migrations/20260826000041_order_edit_requests.sql`). The customer edit-request
-routes 500 until it is. Details in `knowledge/history/engine_features.md`, 2026-08-26.
-
 **The send dialog carries a copy-the-link area.** `apps/web/src/components/CopyLinkField.tsx`
 (read-only URL input + Copy button, with `navigator.clipboard` → `document.execCommand` →
 "press Ctrl/Cmd+C" degradation) sits under the note box in `SendEstimatesDialog` and shows the
@@ -357,7 +336,7 @@ See `knowledge/history/engine_features.md`, 2026-09-01 and 2026-10-24.
 **Also on `main` now — ONE order view** (merged via PR #44; the paragraph below was
 written while `feat/unified-order-view` was still a separate branch):
 
-**Newest, on branch `feat/unified-order-view` (three commits, not merged): ONE order view.**
+**ONE order view (merged and deployed).**
 `/orders/:id/overview` and `OrderOverview.tsx` are deleted. `/orders/:id/present` is the app's
 only read-only order view and absorbed everything Overview carried — Note column, Unit price
 with the `show_original_price` strikethrough, an Add-ons column, an Other-items TABLE, and
@@ -402,7 +381,7 @@ now committed and plain history, `knowledge/history/engine_features.md` 2026-08-
 v3, the Material usage DIALOG and the composing give-backs landed before it, same file
 2026-08-25/2026-08-22).
 
-Uncommitted in the worktree, on `main` with no branch or PR yet: **the calendar's under-grid
+On `main` (deployed): **the calendar's under-grid
 sections are upcoming-only**, web-only, one file
 (`apps/web/src/pages/calendar/ScheduleSections.tsx`), no API/hook/query surface. A local
 `hasPassed(date, time)` drops an appointment from the "Estimate appointments" /
@@ -412,9 +391,9 @@ their chips stay on the month grid above and "See All" (`/appointments`) remains
 Expect a fully past month to show empty sections with chips still on the grid — intended.
 Detail in `knowledge/history/engine_features.md`, 2026-08-25. Verified: web `pnpm check`
 clean, `pnpm lint` 0/0, `pnpm test` 399/399; api untouched; NOT seen in a browser, and
-`ScheduleSections` still has no covering tests. Not deployed.
+`ScheduleSections` still has no covering tests.
 
-Also uncommitted, independent of the calendar change and touching one file
+Superseded by the read-only fabric report above (the disclosure is no longer in the code); it touched one file
 (`apps/web/src/pages/orders/MaterialUsageDialog.tsx`): the per-window breakdown committed in
 `2781d31` is now COLLAPSED by default, behind a `Per window` disclosure button in a new
 non-exported `LineBreakdown` component. Its `open` flag is local `useState` — the one
@@ -425,7 +404,7 @@ render-only and untested, like the rest of the dialog's UI. NOTE: `apps/web/.env
 `.env.local` DO exist in this worktree now, so the long-standing "the app can't boot at all"
 blocker below is out of date for anyone with a Supabase login.
 
-Also uncommitted, web-only, same one file (`apps/web/src/pages/orders/OrderList.tsx`): **every
+On `main` (deployed), web-only, same one file (`apps/web/src/pages/orders/OrderList.tsx`): **every
 orders-list row now carries Delete beside Duplicate**, in a shared `RowActions` strip
 (identical at both breakpoints, only the geometry differs; row padding widened `pr-14` →
 `pr-24` to clear it). Delete confirms by order number and reuses the existing `useDeleteOrder`
@@ -433,7 +412,7 @@ hook and `DELETE /api/orders/:id` — no API, hook or schema change, and no loos
 order page's own Delete. Own pending state per row; nothing navigates on success, the row just
 leaves the invalidated list. Detail in `knowledge/history/engine_features.md`, 2026-08-25.
 
-Also uncommitted, web-only, one file (`apps/web/src/pages/orders/OrderList.tsx`): **the orders
+On `main` (deployed), web-only, one file (`apps/web/src/pages/orders/OrderList.tsx`): **the orders
 list is paginated at 15 per tab**, pager bottom-right under the list (range label, Previous,
 "Page N of M", Next), hidden when the tab fits on one page. Paging is client-side over the
 tab result already fetched, so no API/hook/query-key change and no request per page; the
@@ -445,7 +424,7 @@ going further is a server-paging change, not a UI one. Detail in
 `knowledge/history/engine_features.md`, 2026-08-25. Verified: `tsc` clean; NOT seen in a
 browser (the dev server stops at the login wall) and `OrderList` has no covering tests.
 
-**Also uncommitted, and needing its own DATABASE migration applied before deploy:**
+**On `main` (deployed, migration 40 applied):**
 customer-facing **maintenance mode** (migration 40,
 `supabase/migrations/20260825000040_company_maintenance_mode.sql`). `company_settings` gains
 `maintenance_mode boolean not null default false` + `maintenance_message text not null
@@ -458,11 +437,10 @@ appointment row; `/api/*` stays open on purpose. Staff flip it on Company Info
 is impossible to forget. Customers get a "Back shortly" card via
 `apps/web/src/lib/maintenance.ts`, which requires the 503 AND the explicit flag so a real
 outage still reads as an error. Verified: api 428/428, web 425/425, `tsc` + `oxlint` clean
-both sides; NOT seen in a browser (needs the migration applied). Detail in
+both sides; NOT seen in a browser. Detail in
 `knowledge/history/engine_features.md`, 2026-08-25.
 
-**Also uncommitted, and the one other change here that needs a DATABASE migration applied
-before deploy:** the per-item price lock, in force from SEND onward (migration 39,
+**On `main` (deployed, migration 39 applied):** the per-item price lock, in force from SEND onward (migration 39,
 `supabase/migrations/20260825000039_line_items_price_lock.sql`). `line_items` gains
 `locked_base_price` + `locked_inputs_fingerprint`; the multi-estimate send (`POST /api/customers/:id/send-estimates`) and
 `/mark-sent` freeze every item at its calculated price, `PUT /:id` re-uses the frozen figure while a fingerprint of
@@ -474,9 +452,8 @@ modules: `apps/api/src/lib/priceLock.ts` (pure fingerprint rule) + its live-prev
 `apps/web/src/lib/priceLock.ts`, and `apps/api/src/lib/priceLockStore.ts` (freeze/release/read).
 Editor drafts carry `lock`, the preview prices from it, and `LineItemRow` shows a padlock while
 it holds. Detail in `knowledge/history/engine_features.md`, 2026-08-25. Verified: api 429/429,
-web 425/425, both `tsc` clean, `oxlint` clean; NOT seen in a browser. **Apply the migration
-before deploying the Worker** — every save writes both columns, so the new Worker against the
-old schema would fail every order write.
+web 425/425, both `tsc` clean, `oxlint` clean; NOT seen in a browser. Every save
+writes both columns.
 
 Note for the next session: `pnpm install` had to be re-run here — `apps/web/node_modules/
 typescript` was an empty directory and `pnpm check` died with `Cannot find module …/typescript/
@@ -502,10 +479,6 @@ install + pull-to-refresh; the soft-dashboard UI redesign with a shared `compone
 primitive layer.
 
 ## Next steps / open work
-- **Estimate revisions need migration 50 applied** (`20261026000050_order_revisions.sql`) to
-  `lgbxxlwsdeuhdgzrjjen` before the API ships — until then every send/stage stamp and the customer
-  page's revision read would fail. Then deploy the API, then the web, and click through a real
-  send -> edit -> banner -> re-send ("updated" email) -> customer view -> restore flow.
 - **The Material usage dialog has never been seen inside the real order page.** This
   worktree has no `apps/web/.env` (only `.env.example`), so
   `apps/web/src/lib/supabaseClient.ts` throws `Missing VITE_SUPABASE_URL or
