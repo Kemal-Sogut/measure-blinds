@@ -2,7 +2,9 @@
 // Copyright (c) 2026 Blinds Nisa. All rights reserved.
 
 /**
- * The order view's money formatter (`/orders/:id/present`).
+ * The money formatter for everything a customer looks at: the order view
+ * (`/orders/:id/present`), the customer page and the payment block. The
+ * Orders list, the customer record and the payment sheet use it too.
  *
  * Its own module rather than a helper inside `presentationCells.tsx`
  * because that file exports components: a React Fast Refresh boundary
@@ -11,7 +13,7 @@
  */
 
 /**
- * Formats a number as dollars, e.g. `$1234.50`.
+ * Formats a number as dollars, e.g. `$1,234.50`.
  *
  * Unlike the one-line formatters elsewhere in the app this has to survive
  * NEGATIVES — the adjustment column goes below zero whenever a consultant
@@ -32,5 +34,9 @@
  */
 export function money(value: number | null | undefined): string {
   const amount = Number(value) || 0;
-  return `${amount < 0 ? '−' : ''}$${Math.abs(amount).toFixed(2)}`;
+  const digits = Math.abs(amount).toLocaleString('en-CA', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return `${amount < 0 ? '−' : ''}$${digits}`;
 }

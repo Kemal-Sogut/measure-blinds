@@ -153,8 +153,8 @@ writes ONLY free text, never a status/line item/money field; the request is acce
 the window where it makes sense (cancellation: `awaiting_payment` with an empty ledger; edit:
 `sent`), re-read server-side rather than trusted from the page; the customer's note is never
 interpolated into the activity trail; and staff answer from `/api/*`, never the public group.
-They differ on notification by design — a cancellation emails the shop, an edit request does
-not, because an edit request is not time-critical and the order page already shows it.
+They differ on email by design — a cancellation emails the shop, an edit request does
+not, because an edit request is not time-critical. Both add an alert to the Notifications page.
 
 The STAFF-side colour is load-bearing: the cancellation banner is red because it must be
 answered before anything else proceeds, and the edit-request card is amber precisely so that

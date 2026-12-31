@@ -14,6 +14,7 @@
  */
 
 import { Link } from 'react-router-dom';
+import { longDate } from '../../lib/longDate';
 import { statusLabel } from '../../lib/statusStyles';
 import { splitPortalItems, type PortalItem, type PortalPayload } from '../../lib/portal';
 
@@ -41,7 +42,7 @@ function PortalCard({
         </p>
         <p className="text-text-muted">
           {kind === 'estimate'
-            ? `${item.order_date} · Valid until ${item.expiry_date}`
+            ? `${longDate(item.order_date)} · Valid until ${longDate(item.expiry_date)}`
             : statusLabel(item.status)}
         </p>
         <p className="mt-1 font-mono text-text-primary">

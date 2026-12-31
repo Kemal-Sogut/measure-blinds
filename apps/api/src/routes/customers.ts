@@ -8,6 +8,7 @@
  *   GET    /            list (excludes soft-deleted), optional `?q=` search
  *   POST   /            create (Zod-validated)
  *   GET    /:id         single customer (404 if missing or soft-deleted)
+ *   GET    /:id/orders  every estimate and order of one customer
  *   GET    /:id/sendable-estimates  estimates eligible for the multi-estimate send
  *   POST   /:id/send-estimates      emails one link covering several estimates
  *   PUT    /:id         partial update (Zod-validated)
@@ -181,6 +182,57 @@ app.post('/:id/public-link', async (c) => {
   } catch (e) {
     return c.json({ error: e instanceof Error ? e.message : 'Could not create the link' }, 500);
   }
+});
+
+/**
+ * GET /:id/orders — every estimate and order of one customer, newest-created
+ * first, for the customer record. All statuses, expired and empty drafts
+ * included: this is the customer's history, not a list to act on.
+ *
+ * 404 for an unknown or soft-deleted customer. `total` and `amount_paid` are
+ * numbers (PostgREST returns numerics as strings) and `amount_paid` is summed
+ * here so the browser computes no money. A sent estimate past its validity
+ * date is reported as `expired`, as the order reads do, but nothing is
+ * written: a list read should not change rows. `incomplete_items` follows
+ * `/:id/sendable-estimates`.
+ */
+app.get('/:id/orders', async (c) => {
+  const sb = createSupabaseAdmin(c.env);
+  const customerId = c.req.param('id');
+
+  const { data: customer, error: customerError } = await sb
+    .from('customers')
+    .select('id')
+    .eq('id', customerId)
+    .is('deleted_at', null)
+    .maybeSingle();
+  if (customerError) return c.json({ error: customerError.message }, 500);
+  if (!customer) return c.json({ error: 'Customer not found' }, 404);
+
+  const { data, error } = await sb
+    .from('orders')
+    .select('id, order_number, title, status, order_date, expiry_date, total, payments(amount)')
+    .eq('customer_id', customerId)
+    .order('created_at', { ascending: false });
+  if (error) return c.json({ error: error.message }, 500);
+
+  const today = torontoDateISO();
+  const orders = (data ?? []).map((row) => ({
+    id: row.id,
+    order_number: row.order_number,
+    title: row.title,
+    status: row.status === 'sent' && row.expiry_date < today ? 'expired' : row.status,
+    order_date: row.order_date,
+    total: Number(row.total),
+    amount_paid:
+      Math.round((row.payments ?? []).reduce((sum, p) => sum + Number(p.amount), 0) * 100) / 100,
+  }));
+  try {
+    await attachIncompleteCounts(sb, orders);
+  } catch (e) {
+    return c.json({ error: e instanceof Error ? e.message : 'Could not read items' }, 500);
+  }
+  return c.json({ data: orders });
 });
 
 /**

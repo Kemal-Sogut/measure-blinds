@@ -198,9 +198,9 @@ export const LINE = rgb(0.87, 0.89, 0.9); // #dee2e6
  */
 export const BRAND = rgb(0.145, 0.388, 0.922); // #2563eb
 
-/** Formats money for print. */
+/** Formats money for print, e.g. `$1,234.50`, as the customer page does. */
 export function money(n: number): string {
-  return `$${n.toFixed(2)}`;
+  return `$${n.toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 /** Builds one address block's lines, skipping empties. */

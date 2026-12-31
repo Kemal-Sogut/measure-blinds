@@ -4,9 +4,6 @@
 /**
  * Tests for `resolveOrder`, which decides whether an incoming e-Transfer is
  * credited to an order automatically or parked for a person to assign.
- *
- * The one-name match is documented behaviour, so it is pinned here as it
- * stands, including the case where it credits a stranger's transfer.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -50,8 +47,15 @@ describe('resolveOrder', () => {
     expect(await match([order('1', 'c1'), order('2', 'c1')], [ADA], 500, 'Ada Kaya')).toBeNull();
   });
 
-  it('CURRENT RISK: one shared name plus the amount credits a different person', async () => {
-    expect(await match([order('1', 'c1')], [ADA], 500, 'Ada Lovelace')).toBe('1');
+  it('parks a transfer that shares only one name with the customer', async () => {
+    expect(await match([order('1', 'c1')], [ADA], 500, 'Ada Lovelace')).toBeNull();
+    expect(await match([order('1', 'c1')], [ADA], 500, 'Ada')).toBeNull();
+    expect(await match([order('1', 'c1')], [{ ...ADA, last_name: '' }], 500, 'Ada Kaya')).toBeNull();
+  });
+
+  it('accepts the two names in either order and with a middle name', async () => {
+    expect(await match([order('1', 'c1')], [ADA], 500, 'KAYA ADA')).toBe('1');
+    expect(await match([order('1', 'c1')], [ADA], 500, 'Ada Maria Kaya')).toBe('1');
   });
 });
 
@@ -61,7 +65,13 @@ describe('extractOrderNumber', () => {
     expect(extractOrderNumber('blinds deposit')).toBeNull();
   });
 
-  it.fails('reads a number typed without its hyphen, or with a space', () => {
+  it('reads a number typed without its hyphen, or with a space', () => {
     expect([extractOrderNumber('T0408126'), extractOrderNumber('T0408 126')]).toEqual(['T0408-126', 'T0408-126']);
+  });
+
+  it('does not read a bank reference or a longer code as an order number', () => {
+    expect(extractOrderNumber('ref C1204567')).toBeNull();
+    expect(extractOrderNumber('CAT0408126X')).toBeNull();
+    expect(extractOrderNumber('T040812634')).toBeNull();
   });
 });

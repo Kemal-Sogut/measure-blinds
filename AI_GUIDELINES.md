@@ -7,8 +7,8 @@
 
 A field-facing web app for a custom blinds business (pnpm monorepo, TypeScript everywhere):
 
-- `apps/web` — React 19 + Vite + Tailwind v4 SPA (Zustand, TanStack Query, React Router). Deployed as Cloudflare Worker `measure-blinds` (static assets, SPA fallback).
-- `apps/api` — Hono on Cloudflare Workers (`blinds-nisa-api`). Talks to Supabase (project `lgbxxlwsdeuhdgzrjjen`) with the service-role key; verifies Supabase JWTs via `jose` + JWKS.
+- `apps/web` — React 19 + Vite + Tailwind v4 SPA (Zustand, TanStack Query, React Router). Deployed as Cloudflare Worker `measure-blinds` (static assets, SPA fallback), automatically from `main` (§12).
+- `apps/api` — Hono on Cloudflare Workers (`blinds-nisa-api`), deployed automatically from `main` (§12). Talks to Supabase (project `lgbxxlwsdeuhdgzrjjen`) with the service-role key; verifies Supabase JWTs via `jose` + JWKS.
 - `supabase/migrations` — SQL schema, RLS, seed. Applied to the live project.
 - Email via Resend; PDFs via `pdf-lib` (NOT @react-pdf — its WASM is forbidden in workerd); e-Transfer webhook fed by a Gmail Apps Script (`scripts/etransfer-gmail.gs`).
 
@@ -127,6 +127,17 @@ The `memory-bank/` folder is the long-term project memory for all AI assistants.
 - **Never add a non-shrinking element beside a text column in a flex row.** A `shrink-0` badge/chip/label next to a `min-w-0 flex-1` name takes the row's width first and the name collapses. Put the new element INSIDE the text column as its own line (as `LineItemRow`'s attribute line and Incomplete line do), or make it able to shrink (`min-w-0` + `truncate`).
 - **Variable-length text never goes inside a non-shrinking element.** Field lists, user input and translated labels must be able to wrap or truncate; a pill or badge holds one short, fixed word.
 - **Read a component's layout comments before changing its rows.** They record measured failures (e.g. `LineItemRow`'s notes on `wrap-anywhere`, and why its extra lines are nested blocks rather than flex columns). A change that contradicts one needs a re-measurement at the widths above.
+
+## 12. Deployment
+
+Cloudflare Workers Builds deploys BOTH apps from `main`. Pushing or merging to `main` IS a production deploy.
+
+- **Web** (`measure-blinds`): built and deployed on a change to `main`. Never deploy it by hand: a local build carries the wrong `VITE_*` values.
+- **API** (`blinds-nisa-api`): built from `apps/api` when `main` changes under `apps/api/` or in `pnpm-lock.yaml`. The build runs `pnpm check && pnpm test`, then `npx wrangler deploy`; a failing check or test leaves the previous version live. Preview builds are off, because a branch build could reach the live database and send real email.
+- **Rule — migrations are manual.** No build applies `supabase/migrations`. Apply a migration the new code needs (with the owner's approval) BEFORE merging that code.
+- **Rule — do not rely on deploy order.** The two builds run independently and either can finish first. A change where the web needs a new API must either stay compatible with the old API, merge the API part in its own earlier PR, or deploy the API from the pushed branch first with `pnpm run deploy:apps api`.
+- **Rule — after a manual branch deploy, merge that branch promptly.** Any other API change reaching `main` first redeploys `main` and removes the branch's code from production.
+- **Rule — confirm the deploy.** After an API change reaches `main`, check that the Cloudflare build passed and that `npx wrangler deployments list` (in `apps/api`) shows a new version. A GitHub CI pass is not proof of a deploy, and Cloudflare does not wait for CI.
 
 ## Documentation Score Meaning
 
