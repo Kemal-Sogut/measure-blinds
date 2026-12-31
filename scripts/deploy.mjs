@@ -5,8 +5,11 @@
  * Interactive Cloudflare deploy — asks which apps to ship, then runs
  * `npx wrangler deploy` inside each chosen `apps/<name>` directory.
  *
- * Responsibility: be the one root-level entry point for deploys, so nobody has
- * to `cd` into an app or remember which ones need a build first.
+ * Responsibility: be the one root-level entry point for MANUAL deploys, so nobody
+ * has to `cd` into an app or remember which ones need a build first. Normal
+ * deploys need no command: Cloudflare Workers Builds ships both apps when `main`
+ * changes (AI_GUIDELINES.md §12). Use this for an API change that must be live
+ * before its PR merges, or in an emergency.
  *
  *     pnpm run deploy:apps            # prompts with a numbered list
  *     pnpm run deploy:apps web api    # skips the prompt

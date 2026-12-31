@@ -1,5 +1,14 @@
 # Engine Features / Feature History
 
+## 2026-12-30 — API deploys automatically from `main`
+Cloudflare dashboard setting plus docs; no app code, no migration.
+- **What:** Workers Builds is connected to `blinds-nisa-api`: path `apps/api`, build `pnpm check && pnpm test`, deploy
+  `npx wrangler deploy`, watch paths `apps/api/*` and `pnpm-lock.yaml`, preview builds off.
+- **Why:** manual deploys from a stale checkout rolled production back twice (2026-11-03, 2026-11-30).
+- **Limits:** migrations stay manual, and the web and API builds finish in any order. Rules: `AI_GUIDELINES.md` §12.
+- `pnpm run deploy:apps api` still works, for an API change that must be live before its PR merges.
+- **Not verified:** the settings were entered by the owner; the first automatic build has not been observed yet.
+
 ## 2026-12-29 — Row Edit icon button on item list is brand blue
 Web only, on `main`, no migration.
 - Changed the per-row Edit icon button in `apps/web/src/pages/orders/LineItemRow.tsx` from `text-text-muted
