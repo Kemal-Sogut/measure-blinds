@@ -78,19 +78,31 @@ Rehearse a restore into a throwaway Supabase project every few months. Its built
 The logo image itself is not in the dump. Check the Actions tab now and then: a red run
 means that night has no backup.
 
-## Deployment (when ready)
+## Deployment
 
-`pnpm deploy:apps` first checks that the working tree is clean, contains the latest
-`origin/main` and is pushed, then runs the type check, both test suites and the web
-linter. `--skip-preflight` bypasses this for emergencies.
+Cloudflare Workers Builds deploys both apps when `main` changes, so merging a pull request
+is a production deploy.
 
-1. `pnpm --filter api exec wrangler deploy` — set the four secrets first,
-   confirm the cron trigger (`0 6 * * *`, daily auto-expiry) is active.
-2. Deploy `apps/web/dist` to Cloudflare Pages; set the three `VITE_*` env vars
-   in the Pages build settings.
-3. Lock CORS: the Worker already restricts origins to localhost + `*.pages.dev`;
-   tighten to your exact Pages domain in `apps/api/src/index.ts` when you have it.
-4. In Supabase: keep public sign-ups disabled (Authentication → Sign In / Up).
+| App | Worker | Deploys when `main` changes | Build |
+|---|---|---|---|
+| `apps/web` | `measure-blinds` | on a new commit | production build with the `VITE_*` values from its Cloudflare build settings |
+| `apps/api` | `blinds-nisa-api` | under `apps/api/`, or `pnpm-lock.yaml` | `pnpm check && pnpm test`, then `npx wrangler deploy` |
+
+If the API's type check or tests fail, nothing is deployed and the previous version stays live.
+
+- **Database migrations are not automatic.** Apply a new file in `supabase/migrations` before
+  merging the code that needs it.
+- **The two builds finish in any order.** When the web needs a new API, deploy the API first:
+  either merge it in its own pull request, or run `pnpm run deploy:apps api` from the pushed
+  branch and merge soon after.
+- **Manual API deploy:** `pnpm run deploy:apps api` first checks that the working tree is clean,
+  contains the latest `origin/main` and is pushed, then runs the type check, both test suites
+  and the web linter. `--skip-preflight` bypasses this for emergencies. Never deploy the web by hand.
+- **Secrets** live on the API Worker (`wrangler secret put`) and are kept across deploys; the full
+  list is in `apps/api/wrangler.toml`, along with the cron triggers.
+- **CORS:** the API accepts the live web Worker and localhost. Add a custom domain through
+  `ALLOWED_ORIGINS`.
+- In Supabase, keep public sign-ups disabled (Authentication → Sign In / Up).
 
 ## Project conventions
 
