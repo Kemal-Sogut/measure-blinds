@@ -6,6 +6,9 @@
 
 ## Where things stand
 
+**Email switches (branch `feat/email-switches`, web + api, migration 61, NOT deployed):** apply migration 61, deploy the
+API, then merge. See `knowledge/history/engine_features.md`.
+
 **Customer page formatting (branch `feat/customer-page-format`, web + api):** the PDF part needs a manual API deploy.
 
 **Orders list and customer record (branch `feat/lists-customer-record`, web + api, NOT deployed):** deploy the API
