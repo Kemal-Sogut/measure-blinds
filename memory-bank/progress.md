@@ -27,11 +27,9 @@ back alone while this web is live (every save would 400 on `expected_version`).
 
 **Hardening (audit remediation Plan 8) is DEPLOYED (PR #93, API `421a4f88`, 2026-12-25; migration 59 applied).** The nightly encrypted backup to Cloudflare R2 runs and its first file was opened successfully. All eight audit plans are done. The enforcing Content Security Policy goes live when `feat/enforce-csp` merges. Still worth doing: rehearse a full restore into a spare Supabase project, and require the `verify` check on `main` in GitHub. See `knowledge/history/` 2026-12-25.
 
-**Text size setting (Settings → Display, per device; commit `45c82de` on `feat/website-lead-form`, not
-deployed):** Default / Large / Extra large scale every font via `--font-scale`; see engine_features 2026-11-04.
+**Text size setting (Settings → Display, per device; commit `45c82de`, deployed):** Default / Large / Extra large scale every font via `--font-scale`; see engine_features 2026-11-04.
 
-**Dual Shades, on `feat/dual-shades` (not merged, not deployed; migration 51 APPLIED to
-`lgbxxlwsdeuhdgzrjjen` on 2026-11-03 — the type is live in the DB, so deploy promptly):** a new blind type with a front and back fabric — priced as
+**Dual Shades (merged and deployed, migration 51 applied):** a new blind type with a front and back fabric — priced as
 area x (front + back rate) with control and bottom-rail legs doubled, back fabric a required `materials`
 catalogRef, display-only `back_color`, editor form + bulk-add picker, Material usage back-fabric row and window
 count. Tests pass (api 938, web 647); layout checked in a harness. v1 limits: labels/presentation filter/PDF
@@ -47,8 +45,7 @@ orders keep today's behaviour exactly, including main's immunity to hardware opt
 chip and total note, Present "To be decided", list badge and the unsaved-changes leave guard are in. Tests and
 type-checks pass (api 914, web 618); see the known issue below about browser checks.
 
-**Estimate revisions, on `origin/main` (PRs #64–#65; migration 50 written, NOT applied, not
-deployed):** a send records a revision (customer-view snapshot + staff restore copy) only when
+**Estimate revisions (PRs #64–#65; deployed, migration 50 applied):** a send records a revision (customer-view snapshot + staff restore copy) only when
 something customer-visible changed. The customer page shows only the latest sent version with
 its "Updated <date> · version N" chip (no earlier versions, no "what changed"; the public
 payload carries nothing about earlier versions); the staff order page has a revision banner (in sync / "N changes not sent
@@ -58,7 +55,7 @@ changes; the public confirm stores `accepted_revision_id` and 409s a stale page.
 Migration-48 price notices are unchanged and reset together with revisions via `stampSent`.
 Not exercised against a live database or in a browser.
 
-**Quoted-price immunity and price-update notices, on `origin/main` (migration 48 applied, not
+**Quoted-price immunity and price-update notices, on `origin/main` (migration 48 applied,
 deployed):** a hardware option added to a blind type no longer
 reaches back into estimates already quoted on it, so Present to customer works on them again;
 only an item being quoted — new, or one whose own pricing inputs were just edited — must
@@ -71,7 +68,7 @@ too: `applyServerFields` refreshes the server-owned draft fields after the send'
 since drafts hydrate once). api 736 tests, web 562, `tsc` clean; not exercised against a live
 database.
 
-**Multi-estimate send, on `origin/main` (PR #56; no migration, not deployed):** one
+**Multi-estimate send, on `origin/main` (PR #56; no migration, deployed):** one
 customer-scoped **Send estimates** dialog (from the customer group on the Estimates page, or
 the Send button on an estimate's page, which saves first and is hidden for `expired`) emails
 ONE customer link covering the ticked estimates, no PDF attached.
@@ -116,8 +113,8 @@ transfers applied to the order are released back to the pending inbox rather tha
 `applied` on nothing (`apps/api/src/lib/orderDelete.ts`; the button itself is offered at every
 stage). The STAGE is no longer guarded either: `POST /api/orders/:id/status` sets any of the six stages from any status,
 timeline-driven, with `sent_at`/`confirmed_at`/`installed_at` reconciled off the target stage
-index and the installation appointment dropped below `ready`. It never emails and never
-touches the payment ledger; the guarded routes (`/confirm`, `/ready`, `/installed`, `/revert`,
+index and the installation appointment dropped below `ready`. It never emails.
+Payments come off only when a confirmed order drops below `awaiting_payment` and the request names them; the guarded routes (`/confirm`, `/ready`, `/installed`, `/revert`,
 `/mark-sent`, `/in-progress`) remain for the email, payment, and customer-confirm flows.
 
 **Customer records (view/edit, branch `feat/customer-edit-mode`):** `/customers/:id` opens
@@ -130,7 +127,7 @@ dirtying the order. `/customers/new` is unchanged. The form is defined once in
 `lib/customerForm.ts` + `components/CustomerFields.tsx` and shared by both surfaces;
 `CustomerCreateModal` deliberately keeps its own compact layout.
 
-**Customer edit requests (migration 41, not yet applied):** a **Request Edit** button sits to
+**Customer edit requests (migration 41, applied):** a **Request Edit** button sits to
 the LEFT of Confirm on the public estimate page. It opens a dialog, POSTs free text to
 `POST /public/estimate/:token/edit-request`, and files a row in the new `order_edit_requests`
 table; staff see the open ones as an amber card on the order page and close each with
@@ -140,7 +137,7 @@ line item and no money, does not block Confirm, and sends the shop no email — 
 and the activity trail are the notification. `resolved_at` is the whole lifecycle and is never
 cleared, so the rows are also the history.
 
-**Maintenance mode (migration 40, not yet applied):** `company_settings.maintenance_mode` +
+**Maintenance mode (migration 40, applied):** `company_settings.maintenance_mode` +
 `maintenance_message` close the CUSTOMER surfaces only — one gate in `routes/public.ts` answers
 every `/public/*` route 503 with the configured wording (or a fallback), reading and writing no
 order or appointment row, while `/api/*` stays fully open. Staff toggle it on Company Info
@@ -331,8 +328,7 @@ Written best-effort (never blocks the event) on customer confirm, customer edit 
 ingested e-Transfer (applied or pending); order alerts link to the order, payment alerts don't.
 Table `notifications`, migration 43. No read/unread state. Website leads add `lead_received` (migration 52).
 
-**Website leads (branch `feat/website-lead-form`, migration 52 applied by hand, migration 53 not applied, not
-deployed):** the embeddable Free Estimate form (`apps/web/public/embed/lead-form.js`) posts to `POST /intake/lead`;
+**Website leads (merged and deployed, migrations 52 and 53 applied):** the embeddable Free Estimate form (`apps/web/public/embed/lead-form.js`) posts to `POST /intake/lead`;
 each lead is linked to the email-matched customer (which is never written to, since Plan 5) or creates one; staff
 alert row + shop email; `/leads` page with New / Handled / All filters and a sidebar count. Row icons: Propose visit
 (thank-you email with a proposed in-home estimate time → `proposed` estimate appointment → lead handled), Handled,
@@ -345,44 +341,15 @@ Delete. The Inbox list has the same Handled / Delete icons.
   date is edited.
 - **Text size:** at Extra large on 1024–1279px screens the Orders-list stat tiles truncate five-digit amounts;
   the app has not been walked page by page at Extra large.
-- **Website leads:** apply migration 53 with the API deploy (52 is already applied), then deploy the web, paste the snippet into WordPress (Elementor HTML
-  widget on `/free-estimate/`; exclude `lead-form.js` from JS-delay/combine optimisers), then submit one real test
-  lead, propose a visit to yourself and confirm it, then delete the lead and the test visit. Never run tests
-  against the live DB. Optional later: Turnstile (`TURNSTILE_SECRET` + `data-sitekey`), visitor auto-reply, UTM
-  capture.
-- **Dual Shades: migration 51 is applied (2026-11-03); deploy the Worker, then the web, promptly** — until then
-  the deployed build offers Dual Shades but prices it with the default single-fabric formula. Not yet exercised in a real
-  browser against a backend; v1 limits listed in the history entry (front-only labels/PDF material, no bulk-edit
-  back fabric, doubled control shown beside one control name).
-- **Incomplete draft items is not merged to main or deployed, and the merged build has never been seen in a
-  browser.** The local app talks to the live Supabase project, so the editor chip, total note, Present "To be
-  decided", list badges, the send picker's Incomplete row and the leave guard are verified by tests only (the
-  pre-merge UI also in a throwaway harness). The leave guard does not intercept the browser Back button
-  (accepted limit). Deploy order follows main's: migration 50, then the API, then the web.
-- **Estimate revisions not deployed; migration 50 NOT applied.** Apply
-  `20261026000050_order_revisions.sql`, then deploy the API, then the web. Orders already `sent`
-  have no revision (no backfill): their customer page stays live and the staff banner says
-  "Sent before revision tracking — next send creates Rev 1". The send -> banner -> "updated"
-  email -> customer version view -> restore flow has not been driven end to end.
-- **Legacy-data Phase 0 code not deployed:** migration 49 (catalog `archived_at`, `line_items`
-  FKs → RESTRICT) IS applied and the price-lock backfill has run (28 items / 6 orders frozen,
-  2026-10-25). The archive-on-delete API and the web filters are not deployed: until the API
-  ships, a Settings delete of a row any line item uses fails with a raw FK error (safe — nothing
-  is rewritten), and an unused row is still hard-deleted. Phases 1–4 of
-  `docs/legacy-data-audit.md` are not started.
-- **Multiple estimates per customer is not deployed** (merged to local `main`, not pushed).
-  Migration 47 IS applied (2026-10-22). The staff Estimates/Orders pages and the `/c/:token`
-  page have not been exercised in a browser against real data yet (only the signed-out
-  checks: `/c/<unknown>` shows "Estimate not found", staff URLs redirect to login).
-- **Titan inbox not live:** migration 45 IS applied (2026-10-21; note the project's migration
-  history table stops at `blind_type_defaults` although 39/43/44 exist — they were applied
-  without being recorded), but `TITAN_IMAP_USER` / `TITAN_IMAP_PASSWORD` are not set; the sync has only run against fakes. Quote trimming was
-  tuned on synthetic samples — check a few real Titan replies after the first live sync and add
-  any miss to `quoteTrim.test.ts`. The attachment list can be incomplete for messages over 5 MB
-  (only the first 5 MB is fetched).
-- **Migration 43 (`notifications`) is not applied** to `lgbxxlwsdeuhdgzrjjen`. Until it is,
-  the Notifications page errors and the confirm / edit-request / webhook writers log a failed
-  alert insert (their own action still succeeds). The page has only been seen in a mocked harness.
+- **Website leads, optional later:** visitor auto-reply and UTM capture. Never run tests against the live DB.
+- **Dual Shades v1 limits:** front-only labels/PDF material, no bulk-edit back fabric, doubled control shown beside
+  one control name.
+- **Leave guard:** it does not intercept the browser Back button (accepted limit).
+- **Estimates sent before revision tracking** have no revision (no backfill): the staff banner says "Sent before
+  revision tracking — next send creates Rev 1".
+- **Legacy data:** Phases 1–4 of `docs/legacy-data-audit.md` are not started.
+- **Titan inbox:** quote trimming was tuned on synthetic samples; add any miss to `quoteTrim.test.ts`. The attachment
+  list can be incomplete for messages over 5 MB (only the first 5 MB is fetched).
 - **The Material usage dialog has never been rendered inside the real order page.** This is
   a harder blocker than the general "no real device" gap below: the dev server boots, but
   `apps/web/src/lib/supabaseClient.ts` throws `Missing VITE_SUPABASE_URL or

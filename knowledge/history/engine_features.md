@@ -1,7 +1,7 @@
 # Engine Features / Feature History
 
 ## 2026-12-30 — Every email can be turned on or off
-Branch `feat/email-switches`, web + api, migration 61. NOT deployed.
+Branch `feat/email-switches`, web + api. Ships as migration 61, then the API from the branch, then the merge.
 - **Switches:** `company_settings.email_switches` (shop default) and `orders.email_switches` (one order's exceptions). The
   order wins, then the shop; an email neither mentions is on. The list is twinned in `lib/emailSwitches.ts` (api and web).
 - **Enforcement:** `sendEmail` requires a `kind` and the switches, and answers `'sent'` or `'off'`. Buttons that only send
@@ -10,21 +10,23 @@ Branch `feat/email-switches`, web + api, migration 61. NOT deployed.
   through `PUT /api/orders/:id/email-switches` and logs the change.
 
 ## 2026-12-30 — Customer page: readable amounts and dates, contact buttons when expired
-Branch `feat/customer-page-format`, web + api, no migration. Web live on merge; API (PDF amounts) NOT deployed.
+Branch `feat/customer-page-format`, web + api, no migration. DEPLOYED 2026-12-31 (PR #102, API Worker `4a5e2d82`,
+web `22f3901a`).
 - **Amounts:** `money` (`pages/orders/presentationMoney.ts`) prints thousands separators and is used on every customer
   screen; `lib/pdf.ts` matches. The order editor keeps plain figures.
 - **Dates:** `lib/longDate.ts` on the customer page and the customer's list.
 - **Expired estimates** offer "Ask for a new quote" (a prepared email) and a call button.
 
 ## 2026-12-30 — Orders list keeps its place; customer record shows its orders
-Branch `feat/lists-customer-record`, web + api, no migration. NOT deployed.
+Branch `feat/lists-customer-record`, web + api, no migration. DEPLOYED 2026-12-31 (PR #101, API Worker
+`b3d58e7e`, web `1efb7489`).
 - **Orders list:** tab, search and page are in the URL (`orderListView.ts`), so Back returns to the same list. Rows show
   the balance or "Paid" and a "Cancellation requested" label. "+ New Estimate" is in the header.
 - **Customer record:** "Estimates and orders" card from the new `GET /api/customers/:id/orders`. Its cache key starts with
   `['orders', 'list']`, so every order change refreshes it.
 
 ## 2026-12-30 — Order page: clearer stage moves, quicker payments, no overflow
-Branch `fix/order-page`, web only, live on merge.
+Branch `fix/order-page`, web only. DEPLOYED 2026-12-31 (PR #100, web `a0b66f39`).
 - **Stage moves** (`pages/orders/stageMove.ts`): the question names an installation visit the move removes and says the
   customer is not emailed. Moving a paid order back to Sent or Draft lists its payments, takes them off, and returns
   e-Transfers to the pending list; payments entered by hand must be entered again.
@@ -37,9 +39,20 @@ Branch `fix/order-page`, web only, live on merge.
 - **DatePicker:** Escape closes the calendar only, not the dialog around it.
 
 ## 2026-12-30 — Cancellation requests appear on the Notifications page
-Branch `feat/cancellation-alerts`, web + api, migration 60 (widens `notifications_kind_check`). NOT deployed.
+Branch `feat/cancellation-alerts`, web + api, migration 60 (widens `notifications_kind_check`) applied. DEPLOYED
+2026-12-31 (PR #99, API Worker `d26c19ff`, web `fe3694eb`).
 A customer's cancellation request and its withdrawal each add an alert that opens the order. The emails to the shop are
 unchanged.
+
+## 2026-12-30 — API deploys automatically from `main`
+Cloudflare dashboard setting plus docs; no app code, no migration.
+- **What:** Workers Builds is connected to `blinds-nisa-api`: path `apps/api`, build `pnpm check && pnpm test`, deploy
+  `npx wrangler deploy`, watch paths `apps/api/*` and `pnpm-lock.yaml`, preview builds off.
+- **Why:** manual deploys from a stale checkout rolled production back twice (2026-11-03, 2026-11-30).
+- **Limits:** migrations stay manual, and the web and API builds finish in any order. Rules: `AI_GUIDELINES.md` §12.
+- `pnpm run deploy:apps api` still works, for an API change that must be live before its PR merges.
+- **Observed:** the settings were entered by the owner; the first automatic build ran on
+  2026-12-31 (PR #98) and went live as API Worker `4447275e`.
 
 ## 2026-12-29 — Row Edit icon button on item list is brand blue
 Web only, on `main`, no migration.
@@ -60,7 +73,8 @@ Web only, on `main`, no migration.
   with zero `/api` requests.
 
 ## 2026-12-25 — Updated-estimate email groups its changes
-Branch `feat/grouped-change-email`, api only, no migration. NOT deployed.
+Branch `feat/grouped-change-email`, api only, no migration. DEPLOYED: PR #95, live in API Worker `5af8ea75`
+(2026-12-30) at the latest.
 - **Why:** the email listed the first 5 raw field changes and then "and 112 more". A fabric change on 30 blinds is 60
   raw changes, so the list hid what mattered.
 - **What:** `lib/changeSummary.ts` `summarizeChanges` turns `diffQuotes` output into at most 7 lines: total (bold),
