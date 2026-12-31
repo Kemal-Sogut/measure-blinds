@@ -256,6 +256,58 @@ describe('POST /api/customers/:id/public-link', () => {
   });
 });
 
+describe('GET /api/customers/:id/orders', () => {
+  const row = (over: Record<string, unknown> = {}) => ({
+    id: 'o1',
+    order_number: 'M2010-126',
+    title: 'Living room',
+    status: 'in_progress',
+    order_date: '2026-10-01',
+    expiry_date: '2026-11-01',
+    total: '300.30',
+    payments: [{ amount: '100.10' }, { amount: '100.10' }, { amount: '100.10' }],
+    ...over,
+  });
+  const get = () => customersApp.request('/c1/orders', { method: 'GET' }, ENV);
+
+  it('returns every status with numeric totals and the amount paid', async () => {
+    db.responses['orders.select'] = [row(), row({ id: 'd1', status: 'draft', payments: [] })];
+    const res = await get();
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: Array<Record<string, unknown>> };
+    expect(body.data[0]).toEqual({
+      id: 'o1',
+      order_number: 'M2010-126',
+      title: 'Living room',
+      status: 'in_progress',
+      order_date: '2026-10-01',
+      total: 300.3,
+      amount_paid: 300.3,
+      incomplete_items: 0,
+    });
+    expect(body.data[1]).toMatchObject({ status: 'draft', amount_paid: 0 });
+    expect(db.filters).toContainEqual(['orders', 'eq', ['customer_id', 'c1']]);
+    expect(db.filters).toContainEqual(['orders', 'order', ['created_at', { ascending: false }]]);
+    expect(db.filters.some(([table, method]) => table === 'orders' && method === 'in')).toBe(false);
+  });
+
+  it('reports a lapsed sent estimate as expired without writing it', async () => {
+    db.responses['orders.select'] = [
+      row({ id: 'old', status: 'sent', expiry_date: '2020-01-01' }),
+      row({ id: 'live', status: 'sent', expiry_date: '2999-01-01' }),
+    ];
+    const body = (await (await get()).json()) as { data: Array<{ status: string }> };
+    expect(body.data.map((o) => o.status)).toEqual(['expired', 'sent']);
+    expect(db.updatePayloads['orders']).toBeUndefined();
+  });
+
+  it('404s for an unknown or deleted customer', async () => {
+    db.responses['customers.select'] = [];
+    expect((await get()).status).toBe(404);
+    expect(db.filters).toContainEqual(['customers', 'is', ['deleted_at', null]]);
+  });
+});
+
 describe('GET /api/customers/:id/sendable-estimates', () => {
   const today = torontoDateISO();
   const row = (over: Record<string, unknown> = {}) => ({
