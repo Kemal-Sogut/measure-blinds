@@ -216,12 +216,14 @@ async function notifyCancellationRequest(
     const sb = createSupabaseAdmin(env);
     const { data: company } = await sb
       .from('company_settings')
-      .select('email, company_name')
+      .select('email, company_name, email_switches')
       .eq('id', 1)
       .single();
     if (!company?.email) return;
     const customerName = displayName(order.customer);
     await sendEmail(env, {
+      kind: 'staff_cancellation',
+      switches: { shop: company, order },
       to: company.email,
       subject: withdrawn
         ? `↩️ Cancellation request withdrawn — ${order.order_number}`
@@ -396,11 +398,13 @@ app.post('/estimate/:token/confirm', async (c) => {
   try {
     const { data: company } = await sb
       .from('company_settings')
-      .select('email, company_name')
+      .select('email, company_name, email_switches')
       .eq('id', 1)
       .single();
     if (company?.email) {
       await sendEmail(c.env, {
+        kind: 'staff_confirmed',
+        switches: { shop: company, order },
         to: company.email,
         subject: `✅ Estimate ${updated.order_number} confirmed`,
         html: buildConfirmationNoticeHtml({
@@ -636,7 +640,7 @@ async function loadAppointmentByToken(sb: SupabaseClient, token: string) {
     .from('appointments')
     .select(
       'id, kind, appointment_date, appointment_time, status, ' +
-      'customer:customers(first_name, last_name), order:orders(order_number)'
+      'customer:customers(first_name, last_name), order:orders(order_number, email_switches)'
     )
     .eq('public_token', token)
     .maybeSingle();
@@ -654,7 +658,7 @@ async function notifyAppointmentResponse(
     const sb = createSupabaseAdmin(c.env);
     const { data: company } = await sb
       .from('company_settings')
-      .select('email, company_name')
+      .select('email, company_name, email_switches')
       .eq('id', 1)
       .single();
     if (!company?.email) return;
@@ -665,6 +669,8 @@ async function notifyAppointmentResponse(
       : customerName || 'a customer';
     const build = isInstall ? buildInstallationNoticeHtml : buildAppointmentNoticeHtml;
     await sendEmail(c.env, {
+      kind: isInstall ? 'staff_install_answer' : 'staff_visit_answer',
+      switches: { shop: company, order: appt.order },
       to: company.email,
       subject: confirmed
         ? `✅ ${isInstall ? 'Installation' : 'Estimate appointment'} confirmed — ${label}`

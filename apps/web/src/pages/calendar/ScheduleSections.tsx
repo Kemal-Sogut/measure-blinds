@@ -124,7 +124,8 @@ export default function ScheduleSections({
       title: `Remove this ${event.kind} appointment?`,
       message:
         `The ${event.kind} appointment for ${label || 'this customer'} is removed from the calendar. ` +
-        'If it is still upcoming and they have an email address, the customer is emailed that it is cancelled.',
+        'If it is still upcoming and they have an email address, the customer is emailed that it is cancelled, ' +
+        'unless that email is turned off.',
       done: 'Appointment removed.',
       failed: 'Could not remove the appointment.',
     });

@@ -1,5 +1,14 @@
 # Engine Features / Feature History
 
+## 2026-12-30 — Every email can be turned on or off
+Branch `feat/email-switches`, web + api. Ships as migration 61, then the API from the branch, then the merge.
+- **Switches:** `company_settings.email_switches` (shop default) and `orders.email_switches` (one order's exceptions). The
+  order wins, then the shop; an email neither mentions is on. The list is twinned in `lib/emailSwitches.ts` (api and web).
+- **Enforcement:** `sendEmail` requires a `kind` and the switches, and answers `'sent'` or `'off'`. Buttons that only send
+  an email answer 409 while it is off; other actions go through without it. A skipped email is never marked as sent.
+- **Screens:** Settings → Order Emails, and an Emails section on the order page (`OrderEmailsSection.tsx`) that saves
+  through `PUT /api/orders/:id/email-switches` and logs the change.
+
 ## 2026-12-30 — Customer page: readable amounts and dates, contact buttons when expired
 Branch `feat/customer-page-format`, web + api, no migration. DEPLOYED 2026-12-31 (PR #102, API Worker `4a5e2d82`,
 web `22f3901a`).

@@ -565,3 +565,10 @@ amber=payment owed, emerald=ready/paid, rose=expired/destructive, slate=draft.
 - **Touch/overflow invariant:** assert `document.documentElement.scrollWidth ===
   window.innerWidth`. The page root's `overflow-x-clip` guard HIDES horizontal overflow, so
   "it looks fine" is not evidence.
+
+## Every email has a switch
+
+`sendEmail` (`apps/api/src/lib/email.ts`) will not compile without a `kind` from `lib/emailSwitches.ts` and the rows its
+switch is read from. To add an email: add the kind to BOTH `emailSwitches.ts` files and both pinned test lists, add a
+trigger to `routes/emailSwitches.routes.test.ts`, and handle the `'off'` answer. Never stamp or log a send that came back
+`'off'`. A select that feeds `switches` must include `email_switches`.

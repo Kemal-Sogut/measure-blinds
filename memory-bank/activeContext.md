@@ -9,6 +9,10 @@
 **Deploys:** the API now deploys automatically from `main`, like the web (set up 2026-12-30; `AI_GUIDELINES.md` §12).
 Migrations stay manual. The first automatic API build ran on 2026-12-31 (PR #98) and went live.
 
+**Email switches (branch `feat/email-switches`, web + api, migration 61):** shipped in this order: migration 61, the API
+from the branch, then the merge. An API older than this ignores the switches, so rolling it back sends every email that
+was turned off. See `knowledge/history/engine_features.md`.
+
 **Customer page formatting (PR #102, web + api) is DEPLOYED 2026-12-31 (API Worker `4a5e2d82`, web `22f3901a`):** see
 `knowledge/history/engine_features.md`.
 

@@ -189,7 +189,8 @@ app.delete('/:id', async (c) => {
  * Proposes an in-home estimate visit to the lead (email first, then the
  * visit; see `lib/leadProposal.ts` for the 404 / 409 / 502 cases), then
  * marks the lead handled and links it to the visit. Returns the updated
- * lead plus `emailed_to`, the address the proposal went to.
+ * lead plus `emailed_to`, the address the proposal went to, or null when
+ * that email is turned off (the visit is booked all the same).
  */
 app.post('/:id/propose', async (c) => {
   const id = c.req.param('id');
@@ -226,7 +227,7 @@ app.post('/:id/propose', async (c) => {
   // bookkeeping failed. Say so, so staff do not send a second proposal.
   if (error || !data) {
     return c.json(
-      { error: `The proposal was sent and the visit booked, but the lead could not be updated: ${error?.message ?? 'not found'}` },
+      { error: `${result.email ? 'The proposal was sent and the visit' : 'The visit was'} booked, but the lead could not be updated: ${error?.message ?? 'not found'}` },
       500
     );
   }

@@ -131,7 +131,8 @@ export function buildLeadProposalHtml(i: LeadProposalEmailInputs): string {
 
 /** Result of `sendLeadProposal`: the booked visit, or an HTTP status and a message for staff. */
 export type LeadProposalResult =
-  | { ok: true; appointmentId: string; email: string }
+  /** `email` is the address written to, or null when that email is turned off. */
+  | { ok: true; appointmentId: string; email: string | null }
   | { ok: false; status: 404 | 409 | 500 | 502; error: string };
 
 /**
@@ -183,8 +184,11 @@ export async function sendLeadProposal(
   const token = existing?.public_token ?? crypto.randomUUID();
 
   const win = scheduleWindow(input.appointment_date, input.appointment_time);
+  let emailed: boolean;
   try {
-    await sendEmail(env, {
+    const outcome = await sendEmail(env, {
+      kind: 'lead_proposal',
+      switches: { shop: company },
       to: lead.email,
       subject: leadProposalSubject(win.dateText),
       html: buildLeadProposalHtml({
@@ -199,6 +203,7 @@ export async function sendLeadProposal(
         message: input.message,
       }),
     });
+    emailed = outcome === 'sent';
   } catch (e) {
     return { ok: false, status: 502, error: e instanceof Error ? e.message : 'Email send failed' };
   }
@@ -220,5 +225,5 @@ export async function sendLeadProposal(
         .select('id')
         .single();
   if (apptErr || !appt) return { ok: false, status: 500, error: apptErr?.message ?? 'Could not save the visit' };
-  return { ok: true, appointmentId: (appt as { id: string }).id, email: lead.email };
+  return { ok: true, appointmentId: (appt as { id: string }).id, email: emailed ? lead.email : null };
 }

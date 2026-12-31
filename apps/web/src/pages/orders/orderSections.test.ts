@@ -26,6 +26,10 @@ describe('resolveOrderSection', () => {
     for (const s of ORDER_SECTIONS) expect(resolveOrderSection(s.id, true)).toBe(s.id);
   });
 
+  it('has an Emails section for a saved order', () => {
+    expect(resolveOrderSection('emails', true)).toBe('emails');
+  });
+
   it('falls back to details for an unknown value', () => {
     expect(resolveOrderSection('overview', true)).toBe('details');
     expect(resolveOrderSection('', true)).toBe('details');
@@ -37,7 +41,7 @@ describe('resolveOrderSection', () => {
   });
 
   it('refuses saved-only sections on an unsaved order', () => {
-    for (const id of ['payments', 'appointments', 'manufacturer', 'logs'] as const) {
+    for (const id of ['payments', 'appointments', 'manufacturer', 'emails', 'logs'] as const) {
       expect(isSectionAvailable(id, false)).toBe(false);
       expect(resolveOrderSection(id, false)).toBe('details');
     }

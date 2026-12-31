@@ -30,6 +30,7 @@ import {
   ensureOrderToken,
 } from './customerLink';
 import { greetingName } from './customerName';
+import { emailOffMessage, isEmailOn } from './emailSwitches';
 import { readAnnouncedChanges, readRevisedDraftChanges } from './estimateEmailChanges';
 import {
   brandFromSettings,
@@ -58,6 +59,8 @@ export interface SendCandidateRow {
   item_count: number;
   public_token: string | null;
   terms_snapshot: string | null;
+  /** The order's email exceptions; read by the send, not by {@link planSelection}. */
+  email_switches?: unknown;
   /**
    * For a `draft` row, the first incomplete item's message (spec
    * 2026-11-02, e.g. `Item 3 (Kitchen): choose a control option.`), or
@@ -224,7 +227,7 @@ export interface EstimateSendReport {
  */
 export type EstimateSendResult =
   | { data: EstimateSendReport }
-  | { error: string; status: 400 | 404 | 500 | 502 };
+  | { error: string; status: 400 | 404 | 409 | 500 | 502 };
 
 /**
  * The order columns a candidate row is read from. `line_items` collapses
@@ -234,7 +237,7 @@ export type EstimateSendResult =
  * the select at the type level.
  */
 const CANDIDATE_SELECT =
-  'id, order_number, title, customer_id, status, expiry_date, public_token, terms_snapshot, line_items(id, item_type, position, room_name, blinds_type, panels, height_cm, material_id, cassette_id, bottom_rail_id, control_id, installation_id, attributes)';
+  'id, order_number, title, customer_id, status, expiry_date, public_token, terms_snapshot, email_switches, line_items(id, item_type, position, room_name, blinds_type, panels, height_cm, material_id, cassette_id, bottom_rail_id, control_id, installation_id, attributes)';
 
 /**
  * Reads the selected orders and shapes them into {@link SendCandidateRow}s
@@ -287,6 +290,7 @@ async function readSendCandidates(
       item_count: items.length,
       public_token: row.public_token,
       terms_snapshot: row.terms_snapshot,
+      email_switches: row.email_switches,
       incomplete: incomplete.get(String(row.id)) ?? null,
     })),
   };
@@ -304,9 +308,10 @@ async function readSendCandidates(
  */
 async function readSendBranding(
   sb: SupabaseClient
-): Promise<{ brand: CompanyBrand; companyTerms: string }> {
+): Promise<{ brand: CompanyBrand; companyTerms: string; shop: { email_switches?: unknown } }> {
   const { data } = await sb.from('company_settings').select('*').eq('id', 1).maybeSingle();
   const company = (data ?? {}) as {
+    email_switches?: unknown;
     company_name?: string | null;
     logo_url?: string | null;
     address?: string | null;
@@ -314,7 +319,7 @@ async function readSendBranding(
     email?: string | null;
     terms_and_conditions?: string | null;
   };
-  return { brand: brandFromSettings(company), companyTerms: company.terms_and_conditions ?? '' };
+  return { brand: brandFromSettings(company), companyTerms: company.terms_and_conditions ?? '', shop: company };
 }
 
 /**
@@ -452,7 +457,8 @@ async function restampAnnounced(
  *      rejection becomes the 400 — nothing is written on a bad selection,
  *      and that includes a selected draft holding an incomplete item
  *      (spec 2026-11-02): the whole request is refused before any token,
- *      email, status, freeze or revision;
+ *      email, status, freeze or revision. An estimate whose email is
+ *      turned off refuses the request the same way, with a 409;
  *   3. tokens are minted BEFORE the email, because a token announces
  *      nothing and the email needs the link in it (the `/pdf` download
  *      already mints the same way);
@@ -498,14 +504,6 @@ export async function runEstimateSend(
   if ('error' in planned) return { error: planned.error, status: 400 };
   const { toSend, toAnnounce } = planned.plan;
 
-  let customerToken: string | null;
-  try {
-    customerToken = await ensureCustomerToken(sb, customerId);
-  } catch (e) {
-    return { error: e instanceof Error ? e.message : 'Could not prepare the link', status: 500 };
-  }
-  if (!customerToken) return { error: 'Customer not found', status: 404 };
-
   // The estimates are named in the order the consultant ticked them, which
   // is the contract `SelectionPlan` documents. `planSelection` hands back
   // two buckets, so concatenating them would quietly reorder a mixed
@@ -515,6 +513,20 @@ export async function runEstimateSend(
     (a, b) => input.order_ids.indexOf(a.id) - input.order_ids.indexOf(b.id)
   );
 
+  // One switched-off estimate refuses the whole request, like an incomplete
+  // draft does: before any token, email or write, naming the estimate.
+  const { brand, companyTerms, shop } = await readSendBranding(sb);
+  const off = named.find((row) => !isEmailOn('estimate', { shop, order: row }));
+  if (off) return { error: emailOffMessage('estimate', off.order_number), status: 409 };
+
+  let customerToken: string | null;
+  try {
+    customerToken = await ensureCustomerToken(sb, customerId);
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : 'Could not prepare the link', status: 500 };
+  }
+  if (!customerToken) return { error: 'Customer not found', status: 404 };
+
   // Every named estimate needs its own token too: the customer link hands
   // it to the detail view, and a `sent` row that never went out by email
   // may not have one yet.
@@ -523,8 +535,6 @@ export async function runEstimateSend(
   } catch (e) {
     return { error: e instanceof Error ? e.message : 'Could not prepare the link', status: 500 };
   }
-
-  const { brand, companyTerms } = await readSendBranding(sb);
 
   // READ-ONLY, and before the email: what each already-sent estimate (and
   // each re-sent draft with revision history) changed since the customer
@@ -549,6 +559,9 @@ export async function runEstimateSend(
 
   try {
     await sendEmail(env, {
+      kind: 'estimate',
+      // Every named estimate was checked above, so any one stands for all.
+      switches: { shop, order: named[0] },
       to: email,
       subject: estimatesEmailSubject(brand.name, estimates),
       html: buildEstimatesEmailHtml({

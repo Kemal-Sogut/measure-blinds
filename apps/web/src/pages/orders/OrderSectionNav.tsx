@@ -119,6 +119,12 @@ const SECTION_ICONS: Record<OrderSectionId, ReactNode> = {
       <path d="M17 18h1M12 18h1M7 18h1" />
     </>
   ),
+  emails: (
+    <>
+      <rect x="2" y="4" width="20" height="16" rx="2" />
+      <path d="m22 7-10 6L2 7" />
+    </>
+  ),
   logs: (
     <>
       <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />

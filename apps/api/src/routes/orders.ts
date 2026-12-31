@@ -116,6 +116,7 @@ import { buildDocumentPdf, fetchLogo, toBase64, type PdfDocumentData } from '../
 import { greetingName } from '../lib/customerName';
 import { formatDateLong, torontoDateISO } from '../lib/timeText';
 import { issueWarrantyIfPaid } from '../lib/warrantyIssue';
+import { emailOffMessage, isEmailOn } from '../lib/emailSwitches';
 import { withdrawWarrantyIfOwing } from '../lib/warrantyWithdraw';
 import { toDuplicateInput } from '../lib/orderDuplicate';
 import { deleteOrderCascade } from '../lib/orderDelete';
@@ -2136,6 +2137,9 @@ app.post('/:id/send-invoice', async (c) => {
   }
   const email = order.customer?.email;
   if (!email) return c.json({ error: 'This customer has no email address.' }, 400);
+  if (!isEmailOn('invoice', { shop: company, order })) {
+    return c.json({ error: emailOffMessage('invoice', order.order_number) }, 409);
+  }
 
   const publicToken: string = order.public_token ?? crypto.randomUUID();
   const terms: string = order.terms_snapshot ?? company.terms_and_conditions ?? '';
@@ -2156,6 +2160,8 @@ app.post('/:id/send-invoice', async (c) => {
 
   try {
     await sendEmail(c.env, {
+      kind: 'invoice',
+      switches: { shop: company, order },
       to: email,
       subject: `Your invoice ${order.order_number} from ${company.company_name || 'Blinds Nisa'}`,
       html: buildInvoiceEmailHtml({
@@ -2506,6 +2512,9 @@ app.post('/:id/payments/:paymentId/receipt', async (c) => {
 
   const email = order.customer?.email;
   if (!email) return c.json({ error: 'This customer has no email address on file.' }, 400);
+  if (!isEmailOn('receipt', { shop: company, order })) {
+    return c.json({ error: emailOffMessage('receipt', order.order_number) }, 409);
+  }
 
   const publicToken: string = order.public_token ?? crypto.randomUUID();
   const terms: string = order.terms_snapshot ?? company.terms_and_conditions ?? '';
@@ -2517,6 +2526,8 @@ app.post('/:id/payments/:paymentId/receipt', async (c) => {
 
   try {
     await sendEmail(c.env, {
+      kind: 'receipt',
+      switches: { shop: company, order },
       to: email,
       subject: `Your payment receipt ${order.order_number} from ${company.company_name || 'Blinds Nisa'}`,
       html: buildReceiptEmailHtml({
@@ -2582,8 +2593,9 @@ app.post('/:id/payments/:paymentId/receipt', async (c) => {
  * consultant note. Every date and the paid-in-full test are computed in
  * the Worker from the order total and the payments ledger.
  *
- * 404 unknown order · 409 balance still outstanding · 400 no customer
- * email · 502 the email provider rejected the send (nothing stamped).
+ * 404 unknown order · 409 balance still outstanding, or the email is
+ * turned off · 400 no customer email · 502 the email provider rejected the
+ * send (nothing stamped).
  */
 app.post('/:id/warranty', async (c) => {
   const parsed = sendMessageSchema.safeParse(await c.req.json().catch(() => ({})));
@@ -2602,6 +2614,7 @@ app.post('/:id/warranty', async (c) => {
     if (result.reason === 'no_email') {
       return c.json({ error: 'This customer has no email address on file.' }, 400);
     }
+    if (result.reason === 'turned_off') return c.json({ error: result.message }, 409);
     return c.json(
       { error: 'This order still has an outstanding balance — the warranty is issued once it is paid in full.' },
       409
@@ -2703,7 +2716,7 @@ app.get('/:id/warranty-pdf', async (c) => {
  * The single exception is a customer with no email on file — there the
  * request is cleared without a send and the activity log records why,
  * because a missing address must never trap staff in a request they
- * cannot resolve.
+ * cannot resolve. A turned-off email is treated the same way.
  *
  * 404 unknown order · 409 no open request · 409 accept refused once the
  * order has left awaiting_payment or a payment exists.
@@ -2757,11 +2770,14 @@ app.post('/:id/cancel-request/resolve', async (c) => {
 
   // Denial: email first, persist second.
   const email = order.customer?.email;
-  if (email) {
+  const emailOn = isEmailOn('cancellation_denied', { shop: company, order });
+  if (email && emailOn) {
     const publicToken: string = order.public_token ?? crypto.randomUUID();
     const viewUrl = `${c.env.APP_URL}/customer/${publicToken}`;
     try {
       await sendEmail(c.env, {
+        kind: 'cancellation_denied',
+        switches: { shop: company, order },
         to: email,
         subject: `About your cancellation request — ${order.order_number}`,
         html: buildCancellationDeniedHtml({
@@ -2794,9 +2810,11 @@ app.post('/:id/cancel-request/resolve', async (c) => {
   await logOrderEvent(
     sb,
     id,
-    email
-      ? `Cancellation request denied — customer notified at ${email}.`
-      : 'Cancellation request denied — customer has no email address on file.'
+    !emailOn
+      ? 'Cancellation request denied — customer not emailed, that email is turned off.'
+      : email
+        ? `Cancellation request denied — customer notified at ${email}.`
+        : 'Cancellation request denied — customer has no email address on file.'
   );
 
   const { data } = await readDetail(sb, id);

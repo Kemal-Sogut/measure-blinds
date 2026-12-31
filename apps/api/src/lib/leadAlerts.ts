@@ -127,18 +127,21 @@ export async function sendLeadNotice(
   inputs: Omit<LeadNoticeInputs, 'appUrl'>
 ): Promise<void> {
   try {
-    const { data: company } = await sb.from('company_settings').select('email').eq('id', 1).single();
+    const { data: company } = await sb.from('company_settings').select('email, email_switches').eq('id', 1).single();
     const to = (company as { email?: string } | null)?.email?.trim();
     if (!to) {
       console.error('Lead notice skipped: company_settings.email is blank');
       return;
     }
-    await sendEmail(env, {
+    const outcome = await sendEmail(env, {
+      kind: 'staff_lead',
+      switches: { shop: company },
       to,
       subject: leadNoticeSubject(inputs.lead),
       html: buildLeadNoticeHtml({ ...inputs, appUrl: env.APP_URL }),
       replyTo: inputs.lead.email,
     });
+    if (outcome === 'off') return;
     const { error } = await sb
       .from('leads')
       .update({ email_sent_at: new Date().toISOString() })

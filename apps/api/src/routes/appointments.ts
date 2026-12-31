@@ -139,7 +139,7 @@ function firstZodIssue(error: z.ZodError): string {
 /** Columns + joins every read in this module uses. */
 const APPT_SELECT =
   'id, kind, order_id, appointment_date, appointment_time, status, response_note, public_token, ' +
-  'customer:customers(*), order:orders(id, order_number, status)';
+  'customer:customers(*), order:orders(id, order_number, status, email_switches)';
 
 /**
  * Best-effort activity-trail entry on an installation's order.
@@ -175,6 +175,8 @@ async function logOrderEvent(
  * order reference — the time is already settled); installations get
  * the installation proposal with the order number and a confirm step.
  * Throws on send failure so callers can leave state untouched.
+ *
+ * @returns Whether an email went out; false when that email is turned off.
  */
 async function sendProposalEmail(
   env: Env,
@@ -183,17 +185,21 @@ async function sendProposalEmail(
     customer: Record<string, any>;
     kind: 'estimate' | 'installation';
     orderNumber?: string;
+    /** The installation's order, for its email exceptions. */
+    order?: { email_switches?: unknown } | null;
     dateIso: string;
     time: string;
     token: string;
     message?: string;
   }
-): Promise<void> {
+): Promise<boolean> {
   const win = scheduleWindow(opts.dateIso, opts.time);
   const viewUrl = `${env.APP_URL}/appointment/${opts.token}`;
   const fullName = displayName(opts.customer);
   if (opts.kind === 'installation') {
-    await sendEmail(env, {
+    const outcome = await sendEmail(env, {
+      kind: 'install_proposal',
+      switches: { shop: opts.company, order: opts.order },
       to: opts.customer.email,
       subject: `Installation time for order ${opts.orderNumber}`,
       html: buildInstallationProposalHtml({
@@ -207,8 +213,11 @@ async function sendProposalEmail(
         message: opts.message,
       }),
     });
+    return outcome === 'sent';
   } else {
-    await sendEmail(env, {
+    const outcome = await sendEmail(env, {
+      kind: 'visit_booked',
+      switches: { shop: opts.company },
       to: opts.customer.email,
       subject: 'Your estimate appointment is booked',
       html: buildAppointmentBookedHtml({
@@ -223,8 +232,12 @@ async function sendProposalEmail(
         message: opts.message,
       }),
     });
+    return outcome === 'sent';
   }
 }
+
+/** Ends an activity-log line about a visit whose email is turned off. */
+const NOT_EMAILED = ' Customer not emailed: that email is turned off.';
 
 /** Loads the company settings singleton (needed for email branding). */
 async function loadCompany(sb: SupabaseClient) {
@@ -398,6 +411,9 @@ app.get('/:id', async (c) => {
  * installation appointment (unique index) — re-booking replaces the
  * schedule on the existing row so previously emailed links keep
  * working.
+ *
+ * Every answer carries `customer_emailed`. When the email is turned off
+ * (`lib/emailSwitches.ts`) the visit is still booked and it is false.
  */
 app.post('/', async (c) => {
   const parsed = createSchema.safeParse(await c.req.json().catch(() => null));
@@ -427,9 +443,10 @@ app.post('/', async (c) => {
     // A customer with no email on file is still bookable — the visit is
     // simply scheduled silently. The token is minted either way so the
     // public page keeps working if the address is added later.
+    let emailed = false;
     if (customer.email) {
       try {
-        await sendProposalEmail(c.env, {
+        emailed = await sendProposalEmail(c.env, {
           company,
           customer,
           kind: 'estimate',
@@ -458,7 +475,7 @@ app.post('/', async (c) => {
       .select(APPT_SELECT)
       .single();
     if (error) return c.json({ error: error.message }, 500);
-    return c.json({ data });
+    return c.json({ data: { ...(data as object), customer_emailed: emailed } });
   }
 
   // kind === 'installation'
@@ -466,7 +483,7 @@ app.post('/', async (c) => {
 
   const { data: order } = await sb
     .from('orders')
-    .select('id, order_number, status, customer:customers(*)')
+    .select('id, order_number, status, email_switches, customer:customers(*)')
     .eq('id', input.order_id)
     .maybeSingle();
   if (!order) return c.json({ error: 'Order not found' }, 404);
@@ -491,12 +508,14 @@ app.post('/', async (c) => {
   const refusal = await refuseBooking(sb, input, existing?.id);
   if (refusal) return c.json(refusal.body, refusal.status);
 
+  let emailed: boolean;
   try {
-    await sendProposalEmail(c.env, {
+    emailed = await sendProposalEmail(c.env, {
       company,
       customer,
       kind: 'installation',
       orderNumber: order.order_number,
+      order,
       dateIso: input.appointment_date,
       time: input.appointment_time,
       token,
@@ -537,9 +556,9 @@ app.post('/', async (c) => {
   await logOrderEvent(
     sb,
     order.id,
-    `Installation proposed for ${input.appointment_date} at ${input.appointment_time}.`
+    `Installation proposed for ${input.appointment_date} at ${input.appointment_time}.${emailed ? '' : NOT_EMAILED}`
   );
-  return c.json({ data });
+  return c.json({ data: { ...(data as object), customer_emailed: emailed } });
 });
 
 /**
@@ -581,13 +600,15 @@ app.post('/:id/propose', async (c) => {
   const company = await loadCompany(sb);
   if (!company) return c.json({ error: 'Company settings not found' }, 500);
 
+  let emailed = false;
   if (customer?.email) {
     try {
-      await sendProposalEmail(c.env, {
+      emailed = await sendProposalEmail(c.env, {
         company,
         customer,
         kind: appt.kind,
         orderNumber: (appt.order as Record<string, any> | null)?.order_number,
+        order: appt.order,
         dateIso: input.appointment_date,
         time: input.appointment_time,
         token: appt.public_token,
@@ -618,10 +639,10 @@ app.post('/:id/propose', async (c) => {
     await logOrderEvent(
       sb,
       appt.order_id,
-      `Installation re-proposed for ${input.appointment_date} at ${input.appointment_time}.`
+      `Installation re-proposed for ${input.appointment_date} at ${input.appointment_time}.${emailed ? '' : NOT_EMAILED}`
     );
   }
-  return c.json({ data });
+  return c.json({ data: { ...(data as object), customer_emailed: emailed } });
 });
 
 /**
