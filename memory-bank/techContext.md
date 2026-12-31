@@ -46,12 +46,14 @@ pnpm dev:api    # → http://localhost:8787
 # Start both simultaneously
 pnpm dev
 
-# Deploy the API Worker (the web is NOT deployed by hand — see below)
+# Deploy the API Worker by hand (only when it must go live before a merge — see below)
 pnpm run deploy:apps api
 ```
-The web app is deployed automatically by Cloudflare when a change merges to `main`; never deploy it by hand.
-Only the API is deployed manually with `pnpm run deploy:apps api`. When an API change must reach production
-before the web (the web depends on it), deploy the API from the branch BEFORE merging.
+Cloudflare Workers Builds deploys both apps from `main`; the rules are in `AI_GUIDELINES.md` §12. Never deploy the
+web by hand. API build settings (Cloudflare dashboard, `blinds-nisa-api` → Settings → Builds): path `apps/api`,
+build `pnpm check && pnpm test`, deploy `npx wrangler deploy`, watch paths `apps/api/*` and `pnpm-lock.yaml`,
+preview builds off. Migrations are applied by hand, before the merge. When the API must reach production before the
+web, deploy it from the pushed branch BEFORE merging, then merge promptly.
 `pnpm run deploy:apps` (`scripts/deploy.mjs`) builds each chosen app if it has a `build` script,
 then runs `npx wrangler deploy` in `apps/<name>`. Use `pnpm run`, not bare `pnpm deploy` —
 that is pnpm's built-in workspace-deploy command.
