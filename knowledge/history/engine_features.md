@@ -1,7 +1,8 @@
 # Engine Features / Feature History
 
 ## 2026-12-30 — Customer page: readable amounts and dates, contact buttons when expired
-Branch `feat/customer-page-format`, web + api, no migration. Merging deploys both apps.
+Branch `feat/customer-page-format`, web + api, no migration. DEPLOYED 2026-12-31 (PR #102, API Worker `4a5e2d82`,
+web `22f3901a`).
 - **Amounts:** `money` (`pages/orders/presentationMoney.ts`) prints thousands separators and is used on every customer
   screen; `lib/pdf.ts` matches. The order editor keeps plain figures.
 - **Dates:** `lib/longDate.ts` on the customer page and the customer's list.
@@ -63,7 +64,8 @@ Web only, on `main`, no migration.
   with zero `/api` requests.
 
 ## 2026-12-25 — Updated-estimate email groups its changes
-Branch `feat/grouped-change-email`, api only, no migration. NOT deployed.
+Branch `feat/grouped-change-email`, api only, no migration. DEPLOYED: PR #95, live in API Worker `5af8ea75`
+(2026-12-30) at the latest.
 - **Why:** the email listed the first 5 raw field changes and then "and 112 more". A fabric change on 30 blinds is 60
   raw changes, so the list hid what mattered.
 - **What:** `lib/changeSummary.ts` `summarizeChanges` turns `diffQuotes` output into at most 7 lines: total (bold),
