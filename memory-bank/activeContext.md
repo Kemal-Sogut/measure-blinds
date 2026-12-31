@@ -6,14 +6,17 @@
 
 ## Where things stand
 
-**Email and e-Transfer matching fixes (branch `fix/emails-etransfers`, api only, NOT deployed):** see
-`knowledge/history/bug_fixes.md`. Needs a manual API deploy.
+**Deploys:** the API now deploys automatically from `main`, like the web (set up 2026-12-30; `AI_GUIDELINES.md` §12).
+Migrations stay manual. The first automatic API build has not been observed yet.
 
-**Order lifecycle fixes (branch `fix/order-lifecycle`, api only, NOT deployed):** see
-`knowledge/history/bug_fixes.md`. Needs a manual API deploy.
+**Email and e-Transfer matching fixes (PR #98, api only, NOT deployed; merging it deploys the API):** see
+`knowledge/history/bug_fixes.md`.
 
-**Grouped changes in the updated-estimate email (branch `feat/grouped-change-email`, api only, NOT deployed):** see
-`knowledge/history/engine_features.md` 2026-12-25. Needs a manual API deploy.
+**Order lifecycle fixes (PR #97, api only) are DEPLOYED 2026-12-30 (API Worker `5af8ea75`):** see
+`knowledge/history/bug_fixes.md`.
+
+**Grouped changes in the updated-estimate email (PRs #95 and #96, api only) are DEPLOYED (live in API Worker `5af8ea75`):** see
+`knowledge/history/engine_features.md` 2026-12-25.
 
 **Audit remediation in progress; Plan 1 (access lock-down) is deployed (2026-11-17, API Worker `fae237da`, PR #76,
 migration 54 applied):** `/api/*` requires a `profiles` row, client-role table access is gone, CORS is exact-match,
