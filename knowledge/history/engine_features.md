@@ -1,5 +1,10 @@
 # Engine Features / Feature History
 
+## 2026-12-30 — Cancellation requests appear on the Notifications page
+Branch `feat/cancellation-alerts`, web + api, migration 60 (widens `notifications_kind_check`). NOT deployed.
+A customer's cancellation request and its withdrawal each add an alert that opens the order. The emails to the shop are
+unchanged.
+
 ## 2026-12-29 — Row Edit icon button on item list is brand blue
 Web only, on `main`, no migration.
 - Changed the per-row Edit icon button in `apps/web/src/pages/orders/LineItemRow.tsx` from `text-text-muted

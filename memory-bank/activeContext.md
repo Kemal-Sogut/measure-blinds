@@ -6,6 +6,9 @@
 
 ## Where things stand
 
+**Cancellation alerts (branch `feat/cancellation-alerts`, web + api, migration 60, NOT deployed):** apply migration 60,
+merge, then deploy the API.
+
 **Email and e-Transfer matching fixes (branch `fix/emails-etransfers`, api only, NOT deployed):** see
 `knowledge/history/bug_fixes.md`. Needs a manual API deploy.
 
