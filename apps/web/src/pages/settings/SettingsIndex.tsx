@@ -103,6 +103,13 @@ const BUSINESS: Row[] = [
     d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M16 13H8 M16 17H8',
   },
   {
+    to: '/settings/order-emails',
+    label: 'Order Emails',
+    desc: 'Turn each email on or off',
+    accent: 'success',
+    d: 'M22 2 11 13 M22 2l-7 20-4-9-9-4z',
+  },
+  {
     to: '/settings/email-rules',
     label: 'Email Rules',
     desc: 'Sort incoming mail into Inbox tabs',

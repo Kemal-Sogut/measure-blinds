@@ -56,6 +56,7 @@ const InstallationOptions = lazy(() => import('./pages/settings/InstallationOpti
 const PresetLineItems = lazy(() => import('./pages/settings/PresetLineItems'));
 const TermsAndConditions = lazy(() => import('./pages/settings/TermsAndConditions'));
 const EmailRules = lazy(() => import('./pages/settings/EmailRules'));
+const OrderEmails = lazy(() => import('./pages/settings/OrderEmails'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 const CustomerView = lazy(() => import('./pages/customer-view/CustomerView'));
 const CustomerPortal = lazy(() => import('./pages/customer-view/CustomerPortal'));
@@ -142,6 +143,7 @@ export default function App() {
             <Route path="/settings/presets" element={guard(<Layout><PresetLineItems /></Layout>)} />
             <Route path="/settings/defaults" element={guard(<Layout><BlindTypeDefaults /></Layout>)} />
             <Route path="/settings/terms" element={guard(<Layout><TermsAndConditions /></Layout>)} />
+            <Route path="/settings/order-emails" element={guard(<Layout><OrderEmails /></Layout>)} />
             <Route path="/settings/email-rules" element={guard(<Layout><EmailRules /></Layout>)} />
 
             {/* Public — no auth */}

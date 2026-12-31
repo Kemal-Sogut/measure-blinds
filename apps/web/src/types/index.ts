@@ -9,6 +9,8 @@
  * defined in IMPLEMENTATION.md §3.
  */
 
+import type { EmailSwitches } from '../lib/emailSwitches';
+
 /** User profile extending Supabase auth.users. */
 export interface Profile {
   id: string;
@@ -737,6 +739,11 @@ export interface CompanySettings {
    * the Worker serves its own neutral fallback line.
    */
   maintenance_message: string | null;
+  /**
+   * Shop default per email (migration 61); a missing email is on.
+   * Optional on the wire: an older Worker omits it. See `lib/emailSwitches.ts`.
+   */
+  email_switches?: EmailSwitches;
 }
 
 /**
