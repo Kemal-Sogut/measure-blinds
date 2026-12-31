@@ -1,8 +1,21 @@
 # Engine Features / Feature History
 
+## 2026-12-30 — Order page: clearer stage moves, quicker payments, no overflow
+Branch `fix/order-page`, web only, live on merge.
+- **Stage moves** (`pages/orders/stageMove.ts`): the question names an installation visit the move removes and says the
+  customer is not emailed. Moving a paid order back to Sent or Draft lists its payments, takes them off, and returns
+  e-Transfers to the pending list; payments entered by hand must be entered again.
+- **Returned e-Transfers** (`ReturnedTransfersCard.tsx`): once such an order is confirmed again, a card offers the
+  transfer that came off it.
+- **Payment sheet** (`PaymentSheet.tsx`, `paymentAmounts.ts`): on `Modal`, with deposit and balance buttons and a
+  warning, never a block, above the balance.
+- **Cancellation banner** buttons are "Accept cancellation" and "Deny request".
+- **Layout:** both form areas shrink, customer details wrap, stage buttons are 44 px high.
+- **DatePicker:** Escape closes the calendar only, not the dialog around it.
+
 ## 2026-12-30 — Cancellation requests appear on the Notifications page
-Branch `feat/cancellation-alerts`, web + api, migration 60 (widens `notifications_kind_check`), applied before
-the merge. Merging deploys both apps.
+Branch `feat/cancellation-alerts`, web + api, migration 60 (widens `notifications_kind_check`) applied. DEPLOYED
+2026-12-31 (PR #99, API Worker `d26c19ff`, web `fe3694eb`).
 A customer's cancellation request and its withdrawal each add an alert that opens the order. The emails to the shop are
 unchanged.
 

@@ -202,7 +202,7 @@ export function CustomerCard({
       {open && customer && (
         <div
           id="customer-details"
-          className="flex flex-col gap-3.5 border-t border-border-light pt-3.5 text-sm text-text-primary"
+          className="flex flex-col gap-3.5 border-t border-border-light pt-3.5 text-sm text-text-primary [overflow-wrap:anywhere]"
         >
           {/* Contact block — one value per line, empties dropped. */}
           <div>

@@ -9,8 +9,11 @@
 **Deploys:** the API now deploys automatically from `main`, like the web (set up 2026-12-30; `AI_GUIDELINES.md` §12).
 Migrations stay manual. The first automatic API build ran on 2026-12-31 (PR #98) and went live.
 
-**Cancellation alerts (branch `feat/cancellation-alerts`, web + api; migration 60 APPLIED 2026-12-31; merging it
-deploys both apps):** see `knowledge/history/engine_features.md`.
+**Order page (branch `fix/order-page`, web only, live on merge):** stage-move wording, payment sheet and overflow fixes;
+see `knowledge/history/engine_features.md`.
+
+**Cancellation alerts (PR #99, web + api) are DEPLOYED 2026-12-31 (migration 60 applied, API Worker `d26c19ff`, web
+`fe3694eb`):** see `knowledge/history/engine_features.md`.
 
 **Email and e-Transfer matching fixes (PR #98, api only) are DEPLOYED 2026-12-31 (API Worker `4447275e`):** see
 `knowledge/history/bug_fixes.md`.

@@ -122,6 +122,11 @@ export interface Payment {
    */
   receipt_sent_at: string | null;
   created_at: string;
+  /**
+   * The e-Transfer behind this payment; empty when it was entered by hand.
+   * Staff detail reads only.
+   */
+  etransfers?: { id: string; sender: string }[];
 }
 
 /**
