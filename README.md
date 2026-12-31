@@ -21,8 +21,9 @@ pnpm dev:api      # Worker only
 ## Tests & checks
 
 ```bash
-pnpm test                  # web unit tests (pricing, totals, order numbers)
-pnpm --filter api test     # API tests (pricing/totals/orderNumber, PDF render,
+pnpm test                  # every test in both apps
+pnpm --filter web test     # web only: pure logic (pricing, totals, page rules)
+pnpm --filter api test     # api only (pricing/totals/orderNumber, PDF render,
                            # email escaping, route-level integration suites)
 pnpm check                 # TypeScript across both workspaces
 pnpm build                 # production frontend build
