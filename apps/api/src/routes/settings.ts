@@ -40,6 +40,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { createSupabaseAdmin } from '../lib/supabase';
+import { shopSwitchesSchema } from '../lib/emailSwitches';
 import { sniffImage } from '../lib/imageSniff';
 import { PRICE_BASES } from '../lib/blindTypes/base';
 import type { AuthVariables } from '../middleware/auth';
@@ -86,6 +87,8 @@ const companySchema = z
      * flag on without writing a message is a complete state.
      */
     maintenance_message: z.string().max(500),
+    /** Shop default per email kind; replaces the whole set (migration 61). */
+    email_switches: shopSwitchesSchema,
   })
   .partial()
   .strict();

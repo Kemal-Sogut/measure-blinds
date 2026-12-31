@@ -23,6 +23,7 @@ import type { RateLimitBinding } from './middleware/rateLimit';
 import settingsRoutes from './routes/settings';
 import customersRoutes from './routes/customers';
 import ordersRoutes from './routes/orders';
+import orderEmailsRoutes from './routes/orderEmails';
 import appointmentsRoutes from './routes/appointments';
 import paymentsRoutes from './routes/payments';
 import publicRoutes from './routes/public';
@@ -180,6 +181,9 @@ app.route('/api/customers', customersRoutes);
 
 /** Orders module — server-priced CRUD, estimates/invoices, payments. */
 app.route('/api/orders', ordersRoutes);
+
+/** One order's email on/off switches. */
+app.route('/api/orders', orderEmailsRoutes);
 
 /** Appointments — estimate visits + installations, calendar events. */
 app.route('/api/appointments', appointmentsRoutes);
