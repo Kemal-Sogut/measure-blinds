@@ -25,13 +25,15 @@ import { useNotifications } from '../../hooks/useNotifications';
 import type { AppNotification, NotificationKind } from '../../types';
 import { NOTIFICATION_TITLES, notificationDetail, notificationHref } from './notificationText';
 
-/** Accent dot per kind: amber asks for work, green is good news. */
+/** Accent dot per kind: red and amber ask for work, green is good news. */
 const KIND_DOT: Record<NotificationKind, string> = {
   edit_request: 'bg-warning',
   order_confirmed: 'bg-success',
   etransfer_received: 'bg-brand-600',
   email_received: 'bg-scheduled',
   lead_received: 'bg-success',
+  cancel_requested: 'bg-danger',
+  cancel_withdrawn: 'bg-success',
 };
 
 /** Reads `?page=` as a positive integer, defaulting to 1. */

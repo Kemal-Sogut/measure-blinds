@@ -7,9 +7,12 @@
 ## Where things stand
 
 **Deploys:** the API now deploys automatically from `main`, like the web (set up 2026-12-30; `AI_GUIDELINES.md` §12).
-Migrations stay manual. The first automatic API build has not been observed yet.
+Migrations stay manual. The first automatic API build ran on 2026-12-31 (PR #98) and went live.
 
-**Email and e-Transfer matching fixes (PR #98, api only, NOT deployed; merging it deploys the API):** see
+**Cancellation alerts (branch `feat/cancellation-alerts`, web + api; migration 60 APPLIED 2026-12-31; merging it
+deploys both apps):** see `knowledge/history/engine_features.md`.
+
+**Email and e-Transfer matching fixes (PR #98, api only) are DEPLOYED 2026-12-31 (API Worker `4447275e`):** see
 `knowledge/history/bug_fixes.md`.
 
 **Order lifecycle fixes (PR #97, api only) are DEPLOYED 2026-12-30 (API Worker `5af8ea75`):** see

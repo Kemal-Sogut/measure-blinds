@@ -1,5 +1,11 @@
 # Engine Features / Feature History
 
+## 2026-12-30 — Cancellation requests appear on the Notifications page
+Branch `feat/cancellation-alerts`, web + api, migration 60 (widens `notifications_kind_check`), applied before
+the merge. Merging deploys both apps.
+A customer's cancellation request and its withdrawal each add an alert that opens the order. The emails to the shop are
+unchanged.
+
 ## 2026-12-30 — API deploys automatically from `main`
 Cloudflare dashboard setting plus docs; no app code, no migration.
 - **What:** Workers Builds is connected to `blinds-nisa-api`: path `apps/api`, build `pnpm check && pnpm test`, deploy
@@ -7,7 +13,8 @@ Cloudflare dashboard setting plus docs; no app code, no migration.
 - **Why:** manual deploys from a stale checkout rolled production back twice (2026-11-03, 2026-11-30).
 - **Limits:** migrations stay manual, and the web and API builds finish in any order. Rules: `AI_GUIDELINES.md` §12.
 - `pnpm run deploy:apps api` still works, for an API change that must be live before its PR merges.
-- **Not verified:** the settings were entered by the owner; the first automatic build has not been observed yet.
+- **Observed:** the settings were entered by the owner; the first automatic build ran on
+  2026-12-31 (PR #98) and went live as API Worker `4447275e`.
 
 ## 2026-12-29 — Row Edit icon button on item list is brand blue
 Web only, on `main`, no migration.

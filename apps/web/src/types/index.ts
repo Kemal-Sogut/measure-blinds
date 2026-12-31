@@ -745,7 +745,10 @@ export type NotificationKind =
   | 'etransfer_received'
   | 'email_received'
   /** A website lead form submission (migration 52); opens the Leads page. */
-  | 'lead_received';
+  | 'lead_received'
+  /** The customer asked to cancel, or took that back (migration 60); opens the order. */
+  | 'cancel_requested'
+  | 'cancel_withdrawn';
 
 /**
  * One row of `GET /api/notifications` — an event that happened without
@@ -757,8 +760,8 @@ export interface AppNotification {
   id: string;
   kind: NotificationKind;
   /**
-   * Set for `edit_request` / `order_confirmed` (the alert links to this
-   * order); always null for `etransfer_received`, which does not link.
+   * Set for `edit_request`, `order_confirmed`, `cancel_requested` and
+   * `cancel_withdrawn` (the alert links to this order); always null for `etransfer_received`, which does not link.
    */
   order_id: string | null;
   /** '' when unknown — e.g. an e-Transfer that matched no order. */
