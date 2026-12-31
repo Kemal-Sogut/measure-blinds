@@ -83,14 +83,14 @@ describe('visit reminders', () => {
     expect(db.tables.appointments[0].reminder_sent_at).toBeNull();
   });
 
-  it.fails('does not say "installation tomorrow" for an order already installed', async () => {
+  it('does not say "installation tomorrow" for an order already installed', async () => {
     db.tables.orders = [installed(0)];
     db.tables.appointments = [visit({ order: { order_number: 'F0307-126', status: 'installed' } })];
     await runDailyEmailJobs(ENV);
     expect(sent).toHaveLength(0);
   });
 
-  it.fails('greets a customer with no first name properly', async () => {
+  it('greets a customer with no first name properly', async () => {
     db.tables.appointments = [visit({ customer: { ...CUSTOMER, first_name: '' } })];
     await runDailyEmailJobs(ENV);
     expect(sent).toHaveLength(1);

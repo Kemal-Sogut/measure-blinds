@@ -7,7 +7,8 @@
  *   1. Visit reminders — every CONFIRMED appointment (estimate visit or
  *      installation) happening tomorrow (Toronto calendar) gets its
  *      day-before reminder once; `appointments.reminder_sent_at` is the
- *      dedup stamp, cleared whenever a new time is proposed.
+ *      dedup stamp, cleared whenever a new time is proposed. A visit whose
+ *      order is already installed is skipped: the work is done.
  *   2. Review requests — orders marked installed 2+ days ago (Toronto
  *      calendar date of installed_at) get the Google-review email once
  *      (orders.review_request_sent_at dedup), only when the company has
@@ -28,6 +29,7 @@ import {
   buildReviewRequestHtml,
 } from './email';
 import { ensureCustomerToken } from './customerLink';
+import { greetingName } from './customerName';
 import { scheduleWindow, torontoDateISO, customerLocation } from './timeText';
 
 /** Env subset the jobs need (matches the Worker Env). */
@@ -70,7 +72,7 @@ export async function runDailyEmailJobs(env: JobsEnv): Promise<DailyJobsResult> 
     .from('appointments')
     .select(
       'id, kind, appointment_date, appointment_time, ' +
-        'customer:customers(*), order:orders(order_number)'
+        'customer:customers(*), order:orders(order_number, status)'
     )
     .eq('status', 'confirmed')
     .eq('appointment_date', tomorrow)
@@ -81,6 +83,7 @@ export async function runDailyEmailJobs(env: JobsEnv): Promise<DailyJobsResult> 
     // A soft-deleted customer is no longer a customer: no reminders.
     if (!email || visit.customer?.deleted_at) continue;
     const isInstall = visit.kind === 'installation';
+    if (isInstall && visit.order?.status === 'installed') continue;
     const orderNumber: string | undefined = visit.order?.order_number ?? undefined;
     const win = scheduleWindow(visit.appointment_date, visit.appointment_time);
     try {
@@ -91,7 +94,7 @@ export async function runDailyEmailJobs(env: JobsEnv): Promise<DailyJobsResult> 
           : 'Reminder: your estimate appointment tomorrow',
         html: (isInstall ? buildInstallReminderHtml : buildAppointmentReminderHtml)({
           company: brand,
-          customerFirstName: visit.customer?.first_name ?? '',
+          customerFirstName: greetingName(visit.customer),
           customerFullName:
             `${visit.customer?.first_name ?? ''} ${visit.customer?.last_name ?? ''}`.trim(),
           // Estimate visits carry no order — the row shows the customer.
@@ -138,7 +141,7 @@ export async function runDailyEmailJobs(env: JobsEnv): Promise<DailyJobsResult> 
           subject: `How do your new blinds look?`,
           html: buildReviewRequestHtml({
             company: brand,
-            customerFirstName: order.customer?.first_name ?? '',
+            customerFirstName: greetingName(order.customer),
             reviewUrl,
             unsubscribeUrl: linkToken ? `${env.APP_URL}/email-preferences/${linkToken}` : undefined,
           }),
