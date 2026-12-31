@@ -9,8 +9,12 @@
 **Deploys:** the API now deploys automatically from `main`, like the web (set up 2026-12-30; `AI_GUIDELINES.md` §12).
 Migrations stay manual. The first automatic API build ran on 2026-12-31 (PR #98) and went live.
 
-**Orders list and customer record (branch `feat/lists-customer-record`, web + api, no migration):** the API is deployed
-from the branch before the merge, because the web needs the new route; merging deploys both apps.
+**Customer page formatting (branch `feat/customer-page-format`, web + api, no migration, live on merge):** see
+`knowledge/history/engine_features.md`.
+
+**Orders list and customer record (PR #101, web + api) are DEPLOYED 2026-12-31 (API Worker `b3d58e7e`, web
+`1efb7489`):** see `knowledge/history/engine_features.md`. The web needs this API's customer orders route, so never roll
+the API back on its own.
 
 **Order page (PR #100, web only) is DEPLOYED 2026-12-31 (web `a0b66f39`):** stage-move wording, payment sheet and
 overflow fixes; see `knowledge/history/engine_features.md`.

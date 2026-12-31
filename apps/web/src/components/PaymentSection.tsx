@@ -49,6 +49,8 @@
  * place to add it without touching the confirmation flow.
  */
 
+import { money } from '../pages/orders/presentationMoney';
+
 interface PaymentSectionProps {
   /** e-Transfer recipient from company settings; empty hides the block. */
   payToEmail: string;
@@ -89,7 +91,7 @@ export default function PaymentSection({
         <div className="mb-3 rounded-xl border border-warning/40 bg-surface px-3 py-2.5 text-center">
           <p className="text-xs font-medium text-warning">{amountDue.caption}</p>
           <p className="font-mono text-xl font-semibold text-warning">
-            ${amountDue.amount.toFixed(2)}
+            {money(amountDue.amount)}
           </p>
         </div>
       )}

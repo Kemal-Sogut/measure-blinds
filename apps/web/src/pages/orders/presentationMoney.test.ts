@@ -18,7 +18,7 @@ import { money } from './presentationMoney';
 
 describe('money', () => {
   it('formats a positive amount to two decimals', () => {
-    expect(money(1234.5)).toBe('$1234.50');
+    expect(money(1234.5)).toBe('$1,234.50');
   });
 
   it('pads a whole number to two decimals', () => {

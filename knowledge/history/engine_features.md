@@ -1,7 +1,15 @@
 # Engine Features / Feature History
 
+## 2026-12-30 — Customer page: readable amounts and dates, contact buttons when expired
+Branch `feat/customer-page-format`, web + api, no migration. Merging deploys both apps.
+- **Amounts:** `money` (`pages/orders/presentationMoney.ts`) prints thousands separators and is used on every customer
+  screen; `lib/pdf.ts` matches. The order editor keeps plain figures.
+- **Dates:** `lib/longDate.ts` on the customer page and the customer's list.
+- **Expired estimates** offer "Ask for a new quote" (a prepared email) and a call button.
+
 ## 2026-12-30 — Orders list keeps its place; customer record shows its orders
-Branch `feat/lists-customer-record`, web + api, no migration. The API ships from the branch before the merge.
+Branch `feat/lists-customer-record`, web + api, no migration. DEPLOYED 2026-12-31 (PR #101, API Worker
+`b3d58e7e`, web `1efb7489`).
 - **Orders list:** tab, search and page are in the URL (`orderListView.ts`), so Back returns to the same list. Rows show
   the balance or "Paid" and a "Cancellation requested" label. "+ New Estimate" is in the header.
 - **Customer record:** "Estimates and orders" card from the new `GET /api/customers/:id/orders`. Its cache key starts with

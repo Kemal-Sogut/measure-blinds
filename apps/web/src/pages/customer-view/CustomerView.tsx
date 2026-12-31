@@ -92,7 +92,7 @@
  * `title` is shown above its number when set.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import PaymentSection from '../../components/PaymentSection';
 import OrderProgress from './OrderProgress';
@@ -103,9 +103,12 @@ import { confirmSummary } from './confirmCopy';
 import LoadFailureCard from './LoadFailureCard';
 import { classifyLoadFailure, type LoadFailure } from './loadFailure';
 import EditRequestDialog from './EditRequestDialog';
+import ExpiredContact from './ExpiredContact';
 import RevisionInfo from './RevisionInfo';
 import type { RevisionStamp } from './revisionView';
 import { displayName } from '../../lib/customerName';
+import { longDate } from '../../lib/longDate';
+import { money } from '../orders/presentationMoney';
 import { maintenanceMessage } from '../../lib/maintenance';
 import { ApiError, apiFetch } from '../../lib/api';
 import { measuredWidths } from '../../lib/lineItemCompleteness';
@@ -256,25 +259,11 @@ interface PublicEstimate {
   line_items: PublicLineItem[];
 }
 
-/**
- * "July 21, 2026" from a `YYYY-MM-DD` string. The parts are split and
- * fed to the Date constructor rather than parsed from the string, which
- * would be read as UTC and render as the previous day west of Greenwich.
- */
-function receiptDate(iso: string): string {
-  const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('en-CA', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  });
-}
-
 /** Title + attribute lines for one item (mirrors the PDF layout). */
 function itemContent(li: PublicLineItem): { title: string; attrs: string[] } {
   // Add-ons come last on both kinds of item, matching the PDF, so the two
   // documents a customer may hold side by side read the same way.
-  const addonLines = (li.addons ?? []).map((a) => `${a.label} — $${a.price.toFixed(2)}`);
+  const addonLines = (li.addons ?? []).map((a) => `${a.label} — ${money(a.price)}`);
   if (li.item_type === 'blind') {
     // Hardware options carry what they added to this line, matching the
     // PDF. An option that added nothing prints its name alone — "$0.00"
@@ -287,7 +276,7 @@ function itemContent(li: PublicLineItem): { title: string; attrs: string[] } {
       slot: 'cassette' | 'bottom_rail' | 'control' | 'installation'
     ): string => {
       const amount = prices[slot];
-      return amount ? `${label}: ${name} — $${amount.toFixed(2)}` : `${label}: ${name}`;
+      return amount ? `${label}: ${name} — ${money(amount)}` : `${label}: ${name}`;
     };
     const widths = measuredWidths(li.panels);
     return {
@@ -368,10 +357,10 @@ function LineItemRow({
       <span className="shrink-0 whitespace-nowrap text-right font-mono font-medium text-text-primary">
         {item.original_line_total != null && (
           <span className="mr-1.5 text-xs font-normal text-text-muted line-through">
-            ${item.original_line_total.toFixed(2)}
+            {money(item.original_line_total)}
           </span>
         )}
-        ${Number(item.line_total).toFixed(2)}
+        {money(item.line_total)}
       </span>
     </>
   );
@@ -501,14 +490,25 @@ function TermsSection({
   );
 }
 
-/** Centered message card used by the terminal states. */
-function Message({ icon, title, body }: { icon: string; title: string; body: string }) {
+/** Centered message card used by the terminal states; `children` holds any actions. */
+function Message({
+  icon,
+  title,
+  body,
+  children,
+}: {
+  icon: string;
+  title: string;
+  body: string;
+  children?: ReactNode;
+}) {
   return (
     <div className="flex min-h-screen items-center justify-center bg-surface-muted px-4">
       <div className="w-full max-w-md rounded-2xl bg-surface-elevated p-8 text-center shadow-md">
         <div className="mb-3 text-4xl">{icon}</div>
         <h1 className="mb-2 text-xl font-semibold text-text-primary">{title}</h1>
         <p className="text-text-secondary">{body}</p>
+        {children}
       </div>
     </div>
   );
@@ -833,7 +833,9 @@ export default function CustomerView({
         icon="⏳"
         title="This estimate has expired"
         body="Please contact us for a new quote — we'd be happy to help."
-      />
+      >
+        <ExpiredContact company={estimate.company} orderNumber={estimate.order_number} />
+      </Message>
     );
   }
 
@@ -1012,9 +1014,9 @@ export default function CustomerView({
               {confirmed ? 'Order' : 'Estimate'}{' '}
               <span className="font-mono">{estimate.order_number}</span>
             </span>
-            <span className="whitespace-nowrap text-text-muted">{estimate.order_date}</span>
+            <span className="whitespace-nowrap text-text-muted">{longDate(estimate.order_date)}</span>
           </div>
-          <p className="mt-1 text-text-secondary">
+          <p className="mt-1 break-words text-text-secondary">
             {/*
               The public payload carries no email or phone by design, so
               a nameless customer falls through to the placeholder rather
@@ -1025,7 +1027,7 @@ export default function CustomerView({
               ` · ${cust.shipping_address_line1}, ${cust.shipping_city}`}
           </p>
           {!confirmed && (
-            <p className="mt-1 text-xs text-warning">Valid until {estimate.expiry_date}</p>
+            <p className="mt-1 text-xs text-warning">Valid until {longDate(estimate.expiry_date)}</p>
           )}
         </section>
 
@@ -1042,17 +1044,17 @@ export default function CustomerView({
         <section className="mb-4 rounded-2xl bg-surface-elevated p-4 text-sm">
           <div className="flex justify-between">
             <span className="text-text-secondary">Subtotal</span>
-            <span>${Number(estimate.subtotal).toFixed(2)}</span>
+            <span>{money(estimate.subtotal)}</span>
           </div>
           {Number(estimate.discount_amount) > 0 && (
             <>
               <div className="flex justify-between text-text-muted">
                 <span>Discount</span>
-                <span>−${Number(estimate.discount_amount).toFixed(2)}</span>
+                <span>−{money(estimate.discount_amount)}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-text-secondary">Taxable amount</span>
-                <span>${Number(estimate.taxable_amount).toFixed(2)}</span>
+                <span>{money(estimate.taxable_amount)}</span>
               </div>
             </>
           )}
@@ -1063,11 +1065,11 @@ export default function CustomerView({
                 <span className="ml-1 text-10px text-text-muted">HST# {c.hst_number}</span>
               )}
             </span>
-            <span>${Number(estimate.tax_amount).toFixed(2)}</span>
+            <span>{money(estimate.tax_amount)}</span>
           </div>
           <div className="mt-2 flex justify-between border-t border-border-light pt-2 text-base font-semibold text-text-primary">
             <span>Total</span>
-            <span className="font-mono">${Number(estimate.total).toFixed(2)}</span>
+            <span className="font-mono">{money(estimate.total)}</span>
           </div>
 
           {/*
@@ -1082,8 +1084,8 @@ export default function CustomerView({
                   <h3 className="mb-1 text-xs font-semibold text-text-muted">PAYMENTS RECEIVED</h3>
                   {payments.map((p, i) => (
                     <div key={i} className="flex justify-between text-text-secondary">
-                      <span>{receiptDate(p.paid_on)}</span>
-                      <span className="font-mono">−${Number(p.amount).toFixed(2)}</span>
+                      <span>{longDate(p.paid_on)}</span>
+                      <span className="font-mono">−{money(p.amount)}</span>
                     </div>
                   ))}
                 </div>
@@ -1095,7 +1097,7 @@ export default function CustomerView({
                     Number(estimate.balance) <= 0 ? 'text-success' : 'text-text-primary'
                   }`}
                 >
-                  ${Number(estimate.balance).toFixed(2)}
+                  {money(estimate.balance)}
                 </span>
               </div>
             </>
