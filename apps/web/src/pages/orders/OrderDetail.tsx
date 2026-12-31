@@ -84,7 +84,6 @@ import { ApiError } from '../../lib/api';
 import { useConfirm } from '../../components/ui';
 import { format } from 'date-fns';
 import PageHeader, { PAGE_CONTAINER } from '../../components/PageHeader';
-import DatePicker from '../../components/DatePicker';
 import StatusBadge from '../../components/StatusBadge';
 import CustomerCreateModal from '../../components/CustomerCreateModal';
 import CustomerEditModal from '../../components/CustomerEditModal';
@@ -180,6 +179,7 @@ import EditRequestsCard from './EditRequestsCard';
 import OrderActivityLog from './OrderActivityLog';
 import CustomerAppointmentsCard from './CustomerAppointmentsCard';
 import OrderActionsMenu from './OrderActionsMenu';
+import PaymentSheet from './PaymentSheet';
 import {
   OrderSectionRail,
   OrderSectionTabs,
@@ -3222,119 +3222,25 @@ export default function OrderDetail() {
         </div>
       )}
 
-      {/* Record payment bottom sheet */}
-      {sheet === 'payment' && (
-        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 lg:items-center" onClick={() => setSheet('none')}>
-          <div
-            className={`${SHEET_PANEL} lg:max-w-md`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 className="mb-1 text-sm font-semibold text-text-primary">Record payment</h2>
-            <p className="mb-3 text-13px text-text-muted">
-              Balance due <span className="font-mono">${balance.toFixed(2)}</span>
-            </p>
-
-            {/* Unmatched e-Transfers — tap one to autofill the form below */}
-            {(pendingEtransfersQ.data?.length ?? 0) > 0 && (
-              <div className="mb-3 rounded-md border border-border-light bg-surface-sunken p-2.5">
-                <p className="mb-2 px-1 text-11px font-semibold uppercase tracking-wider text-text-muted">
-                  Received e-Transfers ({pendingEtransfersQ.data!.length})
-                </p>
-                <ul className="flex flex-col gap-1.5">
-                  {pendingEtransfersQ.data!.map((t) => {
-                    const selected = payEtransferId === t.id;
-                    return (
-                      <li
-                        key={t.id}
-                        className={`flex items-center gap-2 rounded-sm border bg-surface px-2.5 py-2 ${selected ? 'border-brand-600' : 'border-border-input'
-                          }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => applyEtransfer(t)}
-                          className="min-w-0 flex-1 text-left"
-                        >
-                          <span className="flex items-baseline justify-between gap-2">
-                            <span className="font-mono text-13px font-semibold text-text-primary">
-                              ${t.amount.toFixed(2)}
-                            </span>
-                            <span className="truncate text-12px text-text-secondary">
-                              {t.sender || 'Unknown sender'}
-                            </span>
-                          </span>
-                          <span className="mt-0.5 block truncate text-11px text-text-muted">
-                            {new Date(t.received_at).toLocaleDateString()}
-                            {t.reference_message ? ` · ${t.reference_message}` : ''}
-                          </span>
-                        </button>
-                        {selected && (
-                          <span className="shrink-0 rounded-sm bg-brand-100 px-1.5 py-0.5 text-10px font-semibold text-brand-700">
-                            Selected
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => dismissEtransferMut.mutate(t.id)}
-                          disabled={dismissEtransferMut.isPending}
-                          aria-label={`Dismiss e-Transfer of $${t.amount.toFixed(2)}`}
-                          title="Dismiss"
-                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-text-muted hover:bg-surface-sunken hover:text-danger disabled:opacity-40"
-                        >
-                          ✕
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-                <p className="mt-2 px-1 text-11px text-text-muted">
-                  Tap one to fill this form, then Record payment.
-                </p>
-              </div>
-            )}
-
-            <div className="flex flex-col gap-3">
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-medium text-text-secondary">Amount</span>
-                <input
-                  autoFocus
-                  inputMode="decimal"
-                  value={payAmount}
-                  onChange={(e) => setPayAmount(e.target.value)}
-                  placeholder="0.00"
-                  className="h-11 w-full rounded-md border border-border-input bg-surface px-3 text-right font-mono text-sm"
-                />
-              </label>
-              <DatePicker label="Payment date" value={payDate} onChange={(d) => d && setPayDate(d)} />
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-medium text-text-secondary">
-                  Note (optional)
-                </span>
-                <input
-                  value={payNote}
-                  onChange={(e) => setPayNote(e.target.value)}
-                  placeholder="e.g. e-Transfer deposit"
-                  className="h-11 w-full rounded-md border border-border-input bg-surface px-3 text-sm"
-                />
-              </label>
-              <div className="mt-1 flex gap-2">
-                <button
-                  onClick={() => setSheet('none')}
-                  className="h-11 flex-1 rounded-md border border-border-input bg-surface text-13px font-medium text-text-secondary"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={() => void submitPayment()}
-                  disabled={paymentMut.isPending}
-                  className="h-11 flex-[2] rounded-sm bg-brand-600 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-40"
-                >
-                  {paymentMut.isPending ? 'Saving…' : 'Record Payment'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <PaymentSheet
+        open={sheet === 'payment'}
+        onClose={() => setSheet('none')}
+        total={orderTotal}
+        paid={amountPaid}
+        transfers={pendingEtransfersQ.data ?? []}
+        selectedTransferId={payEtransferId}
+        onApplyTransfer={applyEtransfer}
+        onDismissTransfer={(transferId) => dismissEtransferMut.mutate(transferId)}
+        dismissing={dismissEtransferMut.isPending}
+        amount={payAmount}
+        onAmount={setPayAmount}
+        date={payDate}
+        onDate={setPayDate}
+        note={payNote}
+        onNote={setPayNote}
+        saving={paymentMut.isPending}
+        onSubmit={() => void submitPayment()}
+      />
 
       {/* Deny cancellation request (with optional explanation emailed) */}
       {sheet === 'cancelDeny' && (

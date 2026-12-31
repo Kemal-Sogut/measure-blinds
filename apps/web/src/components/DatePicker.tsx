@@ -12,9 +12,13 @@
  *
  * Dates are passed as `Date` objects; the calling page owns
  * formatting to ISO for the API.
+ *
+ * Escape closes the calendar only. It is caught in the capture phase and
+ * stopped there, as `ConfirmProvider` does, so a `Modal` the picker sits in
+ * stays open with what was typed.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DayPicker } from 'react-day-picker';
 import 'react-day-picker/style.css';
 import { format } from 'date-fns';
@@ -29,6 +33,17 @@ export default function DatePicker({
   onChange: (date: Date) => void;
 }) {
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      setOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [open]);
 
   return (
     <div>
