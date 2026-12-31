@@ -2,12 +2,10 @@
 // Copyright (c) 2026 Blinds Nisa. All rights reserved.
 
 /**
- * Known gaps in the order lifecycle, found by the 2026-12-27 audit.
+ * Regression tests for the order lifecycle gaps the 2026-12-27 audit found.
  *
- * Each case states the behaviour we WANT, walks an order through the real
- * routes to the point where the app does something else, and is marked
- * `it.fails` because it does not hold yet. When a gap is fixed its case
- * turns red: change `it.fails` to `it` and it becomes the regression test.
+ * Each case walks an order through several real requests and then looks at
+ * what is left, because these faults only showed between requests.
  */
 
 import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
@@ -306,12 +304,17 @@ describe('what the customer page shows', () => {
 });
 
 describe('staff notifications page', () => {
-  it.fails('raises an alert when the customer asks to cancel', async () => {
+  it('raises an alert when the customer asks to cancel, and another when they take it back', async () => {
     db.tables.orders = [order({ status: 'awaiting_payment', confirmed_at: '2026-07-04T10:00:00.000Z', public_token: TOKEN })];
 
     expect((await post(publicApp, `/estimate/${TOKEN}/cancel-request`)).status).toBe(200);
 
-    expect(db.tables.notifications ?? []).toHaveLength(1);
+    expect(db.tables.notifications).toMatchObject([
+      { kind: 'cancel_requested', order_id: 'o1', order_number: 'F0307-126', customer_name: 'Ada One' },
+    ]);
+
+    expect((await post(publicApp, `/estimate/${TOKEN}/cancel-withdraw`)).status).toBe(200);
+    expect(db.tables.notifications.map((n) => n.kind)).toEqual(['cancel_requested', 'cancel_withdrawn']);
   });
 });
 

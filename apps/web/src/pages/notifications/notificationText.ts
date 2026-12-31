@@ -25,6 +25,8 @@ export const NOTIFICATION_TITLES: Record<NotificationKind, string> = {
   etransfer_received: 'New e-Transfer payment',
   email_received: 'New email',
   lead_received: 'New website lead',
+  cancel_requested: 'Cancellation requested',
+  cancel_withdrawn: 'Cancellation withdrawn',
 };
 
 /**
@@ -41,6 +43,10 @@ export function notificationDetail(n: AppNotification): string {
       return `${who || 'The customer'} asked for changes to ${order || 'their estimate'}.`;
     case 'order_confirmed':
       return `${who || 'The customer'} confirmed ${order || 'their estimate'}.`;
+    case 'cancel_requested':
+      return `${who || 'The customer'} asked to cancel ${order || 'their order'}.`;
+    case 'cancel_withdrawn':
+      return `${who || 'The customer'} no longer wants to cancel ${order || 'their order'}.`;
     case 'etransfer_received': {
       const from = who ? ` from ${who}` : '';
       // A transfer the webhook matched but held back (the order may
@@ -61,8 +67,8 @@ export function notificationDetail(n: AppNotification): string {
 }
 
 /**
- * Where tapping the row navigates: the linked order page for the two
- * order events, the Inbox conversation for a received email, the Leads
+ * Where tapping the row navigates: the linked order page for the order
+ * events, the Inbox conversation for a received email, the Leads
  * page for a website lead, and `null`
  * for e-Transfer alerts, which are deliberately not clickable (an
  * unmatched transfer has no order, and a matched one is already recorded

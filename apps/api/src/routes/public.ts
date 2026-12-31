@@ -484,6 +484,12 @@ app.post('/estimate/:token/cancel-request', async (c) => {
   // the trail message: staff already receive it in the notification
   // email and on the order's own `cancel_request_note`.
   await logOrderEvent(sb, order.id, 'Customer requested cancellation.');
+  await recordNotification(sb, {
+    kind: 'cancel_requested',
+    orderId: order.id,
+    orderNumber: order.order_number,
+    customerName: displayName(order.customer),
+  });
 
   await notifyCancellationRequest(c.env, order, false, note);
   return c.json({ data: { cancel_requested: true } });
@@ -522,6 +528,12 @@ app.post('/estimate/:token/cancel-withdraw', async (c) => {
   }
 
   await logOrderEvent(sb, order.id, 'Customer withdrew their cancellation request.');
+  await recordNotification(sb, {
+    kind: 'cancel_withdrawn',
+    orderId: order.id,
+    orderNumber: order.order_number,
+    customerName: displayName(order.customer),
+  });
 
   await notifyCancellationRequest(c.env, order, true);
   return c.json({ data: { cancel_requested: false } });

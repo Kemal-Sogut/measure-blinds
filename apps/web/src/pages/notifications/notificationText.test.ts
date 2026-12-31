@@ -68,6 +68,17 @@ describe('email alerts', () => {
   });
 });
 
+describe('cancellation alerts', () => {
+  it('opens the order and says what the customer did', () => {
+    const asked = alert({ kind: 'cancel_requested' });
+    const back = alert({ kind: 'cancel_withdrawn' });
+    expect([notificationHref(asked), notificationHref(back)]).toEqual(['/orders/o1', '/orders/o1']);
+    expect(NOTIFICATION_TITLES.cancel_requested).toBe('Cancellation requested');
+    expect(notificationDetail(asked)).toBe('Jane Doe asked to cancel F0916-126.');
+    expect(notificationDetail(back)).toBe('Jane Doe no longer wants to cancel F0916-126.');
+  });
+});
+
 describe('notificationDetail', () => {
   it('names the customer and order', () => {
     expect(notificationDetail(alert())).toBe('Jane Doe confirmed F0916-126.');

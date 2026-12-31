@@ -3,8 +3,8 @@
 
 /**
  * Write side of the staff Alerts feed (`public.notifications`, migrations
- * 43 and 46). The producers — customer confirm and customer edit request
- * in `routes/public.ts`, the e-Transfer webhook in `routes/webhook.ts`,
+ * 43, 46 and 60). The producers — customer confirm, edit request,
+ * cancellation request and its withdrawal in `routes/public.ts`, the e-Transfer webhook in `routes/webhook.ts`,
  * the Titan inbox sync (`lib/inbox/store.ts`, one alert per stored
  * incoming email) and the website lead intake (`routes/leadIntake.ts`,
  * migration 52) — call `recordNotification` AFTER their own event has
@@ -26,7 +26,9 @@ export type NotificationKind =
   | 'order_confirmed'
   | 'etransfer_received'
   | 'email_received'
-  | 'lead_received';
+  | 'lead_received'
+  | 'cancel_requested'
+  | 'cancel_withdrawn';
 
 /**
  * One alert to record. Name, order number and amount are display
@@ -35,8 +37,8 @@ export type NotificationKind =
 export interface NotificationInput {
   kind: NotificationKind;
   /**
-   * The order the alert links to. Set for `edit_request` and
-   * `order_confirmed`; leave unset for `etransfer_received`, which is
+   * The order the alert links to. Set for `edit_request`,
+   * `order_confirmed`, `cancel_requested` and `cancel_withdrawn`; leave unset for `etransfer_received`, which is
    * never clickable and must survive the matched order's deletion (the
    * FK cascades).
    */
