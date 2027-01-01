@@ -1,7 +1,8 @@
 # Engine Features / Feature History
 
 ## 2026-12-30 — Every email can be turned on or off
-Branch `feat/email-switches`, web + api. Ships as migration 61, then the API from the branch, then the merge.
+Branch `feat/email-switches`, web + api. DEPLOYED 2026-12-31 (PR #104, migration 61 applied, API Worker `e08bb4a9`,
+web `9c3f5b89`).
 - **Switches:** `company_settings.email_switches` (shop default) and `orders.email_switches` (one order's exceptions). The
   order wins, then the shop; an email neither mentions is on. The list is twinned in `lib/emailSwitches.ts` (api and web).
 - **Enforcement:** `sendEmail` requires a `kind` and the switches, and answers `'sent'` or `'off'`. Buttons that only send
